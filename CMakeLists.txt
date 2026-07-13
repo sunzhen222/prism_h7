@@ -81,6 +81,7 @@ set(FREERTOS_FILES
     ${FREERTOS_SOURCE_DIR}/portable/MemMang/heap_4.c
     ${FREERTOS_SOURCE_DIR}/portable/GCC/ARM_CM7/r0p1/port.c
     ${FREERTOS_DIR}/CMSIS_RTOS_V2/cmsis_os2.c
+    ${FREERTOS_DIR}/rtos_expand.c
 )
 
 set(USB_LIBRARY_FILES
