@@ -3,6 +3,7 @@
 #include "cmsis_os2.h"
 #include "main.h"
 #include "startup.h"
+#include "user_assert.h"
 
 static void StartupTask(void *argument);
 
@@ -17,9 +18,7 @@ void CreateStartupTask(void)
     };
 
     g_startupTaskId = osThreadNew(StartupTask, NULL, &startupTaskAttributes);
-    if (g_startupTaskId == NULL) {
-        Error_Handler();
-    }
+    ASSERT(g_startupTaskId != NULL);
 }
 
 static void StartupTask(void *argument)

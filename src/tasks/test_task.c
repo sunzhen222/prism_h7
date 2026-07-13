@@ -4,6 +4,7 @@
 
 #include "cmsis_os2.h"
 #include "main.h"
+#include "user_assert.h"
 
 static void TestTask(void *argument);
 
@@ -18,9 +19,7 @@ void CreateTestTask(void)
     };
 
     g_testTaskId = osThreadNew(TestTask, NULL, &testTaskAttributes);
-    if (g_testTaskId == NULL) {
-        Error_Handler();
-    }
+    ASSERT(g_testTaskId != NULL);
 }
 
 static void TestTask(void *argument)

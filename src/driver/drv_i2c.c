@@ -1,6 +1,7 @@
 #include "drv_i2c.h"
 
 #include "main.h"
+#include "user_assert.h"
 
 I2C_HandleTypeDef hi2c2;
 I2C_HandleTypeDef hi2c4;
@@ -25,15 +26,10 @@ static void I2c2Init(void)
     hi2c2.Init.OwnAddress2Masks = I2C_OA2_NOMASK;
     hi2c2.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
     hi2c2.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
-    if (HAL_I2C_Init(&hi2c2) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_I2CEx_ConfigAnalogFilter(&hi2c2, I2C_ANALOGFILTER_ENABLE) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_I2CEx_ConfigDigitalFilter(&hi2c2, 0) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_I2C_Init(&hi2c2) == HAL_OK);
+    ASSERT(HAL_I2CEx_ConfigAnalogFilter(&hi2c2,
+                                        I2C_ANALOGFILTER_ENABLE) == HAL_OK);
+    ASSERT(HAL_I2CEx_ConfigDigitalFilter(&hi2c2, 0) == HAL_OK);
 }
 
 static void I2c4Init(void)
@@ -47,13 +43,8 @@ static void I2c4Init(void)
     hi2c4.Init.OwnAddress2Masks = I2C_OA2_NOMASK;
     hi2c4.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
     hi2c4.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
-    if (HAL_I2C_Init(&hi2c4) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_I2CEx_ConfigAnalogFilter(&hi2c4, I2C_ANALOGFILTER_ENABLE) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_I2CEx_ConfigDigitalFilter(&hi2c4, 0) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_I2C_Init(&hi2c4) == HAL_OK);
+    ASSERT(HAL_I2CEx_ConfigAnalogFilter(&hi2c4,
+                                        I2C_ANALOGFILTER_ENABLE) == HAL_OK);
+    ASSERT(HAL_I2CEx_ConfigDigitalFilter(&hi2c4, 0) == HAL_OK);
 }

@@ -1,6 +1,7 @@
 #include "drv_qspi.h"
 
 #include "main.h"
+#include "user_assert.h"
 
 OSPI_HandleTypeDef hospi1;
 OSPI_HandleTypeDef hospi2;
@@ -34,16 +35,13 @@ static void Octospi1Init(void)
     hospi1.Init.DelayBlockBypass = HAL_OSPI_DELAY_BLOCK_BYPASSED;
     hospi1.Init.MaxTran = 0;
     hospi1.Init.Refresh = 0;
-    if (HAL_OSPI_Init(&hospi1) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_OSPI_Init(&hospi1) == HAL_OK);
 
     ospiManagerConfig.ClkPort = 1;
     ospiManagerConfig.NCSPort = 1;
     ospiManagerConfig.IOLowPort = HAL_OSPIM_IOPORT_1_LOW;
-    if (HAL_OSPIM_Config(&hospi1, &ospiManagerConfig, HAL_OSPI_TIMEOUT_DEFAULT_VALUE) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_OSPIM_Config(&hospi1, &ospiManagerConfig,
+                            HAL_OSPI_TIMEOUT_DEFAULT_VALUE) == HAL_OK);
 }
 
 static void Octospi2Init(void)
@@ -66,14 +64,11 @@ static void Octospi2Init(void)
     hospi2.Init.DelayBlockBypass = HAL_OSPI_DELAY_BLOCK_BYPASSED;
     hospi2.Init.MaxTran = 0;
     hospi2.Init.Refresh = 0;
-    if (HAL_OSPI_Init(&hospi2) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_OSPI_Init(&hospi2) == HAL_OK);
 
     ospiManagerConfig.ClkPort = 2;
     ospiManagerConfig.NCSPort = 2;
     ospiManagerConfig.IOLowPort = HAL_OSPIM_IOPORT_2_LOW;
-    if (HAL_OSPIM_Config(&hospi2, &ospiManagerConfig, HAL_OSPI_TIMEOUT_DEFAULT_VALUE) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_OSPIM_Config(&hospi2, &ospiManagerConfig,
+                            HAL_OSPI_TIMEOUT_DEFAULT_VALUE) == HAL_OK);
 }

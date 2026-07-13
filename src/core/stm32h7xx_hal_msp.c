@@ -21,6 +21,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "user_assert.h"
 /* USER CODE BEGIN Includes */
 
 /* USER CODE END Includes */
@@ -222,9 +223,7 @@ void HAL_DFSDM_ChannelMspInit(DFSDM_Channel_HandleTypeDef* hdfsdm_channel)
         */
         PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_DFSDM1;
         PeriphClkInitStruct.Dfsdm1ClockSelection = RCC_DFSDM1CLKSOURCE_D2PCLK1;
-        if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK) {
-            Error_Handler();
-        }
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
 
         /* Peripheral clock enable */
         __HAL_RCC_DFSDM1_CLK_ENABLE();
@@ -309,9 +308,7 @@ void HAL_I2C_MspInit(I2C_HandleTypeDef* hi2c)
         */
         PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_I2C2;
         PeriphClkInitStruct.I2c123ClockSelection = RCC_I2C1235CLKSOURCE_D2PCLK1;
-        if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK) {
-            Error_Handler();
-        }
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
 
         __HAL_RCC_GPIOB_CLK_ENABLE();
         /**I2C2 GPIO Configuration
@@ -339,9 +336,7 @@ void HAL_I2C_MspInit(I2C_HandleTypeDef* hi2c)
         */
         PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_I2C4;
         PeriphClkInitStruct.I2c4ClockSelection = RCC_I2C4CLKSOURCE_D3PCLK1;
-        if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK) {
-            Error_Handler();
-        }
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
 
         __HAL_RCC_GPIOF_CLK_ENABLE();
         /**I2C4 GPIO Configuration
@@ -439,9 +434,7 @@ void HAL_I2S_MspInit(I2S_HandleTypeDef* hi2s)
         PeriphClkInitStruct.PLL2.PLL2VCOSEL = RCC_PLL2VCOWIDE;
         PeriphClkInitStruct.PLL2.PLL2FRACN = 0;
         PeriphClkInitStruct.Spi123ClockSelection = RCC_SPI123CLKSOURCE_PLL2;
-        if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK) {
-            Error_Handler();
-        }
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
 
         /* Peripheral clock enable */
         __HAL_RCC_SPI2_CLK_ENABLE();
@@ -537,9 +530,7 @@ void HAL_OSPI_MspInit(OSPI_HandleTypeDef* hospi)
         */
         PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_OSPI;
         PeriphClkInitStruct.OspiClockSelection = RCC_OSPICLKSOURCE_D1HCLK;
-        if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK) {
-            Error_Handler();
-        }
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
 
         /* Peripheral clock enable */
         HAL_RCC_OCTOSPIM_CLK_ENABLED++;
@@ -607,9 +598,7 @@ void HAL_OSPI_MspInit(OSPI_HandleTypeDef* hospi)
         */
         PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_OSPI;
         PeriphClkInitStruct.OspiClockSelection = RCC_OSPICLKSOURCE_D1HCLK;
-        if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK) {
-            Error_Handler();
-        }
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
 
         /* Peripheral clock enable */
         HAL_RCC_OCTOSPIM_CLK_ENABLED++;
@@ -738,9 +727,7 @@ void HAL_UART_MspInit(UART_HandleTypeDef* huart)
         */
         PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_UART4;
         PeriphClkInitStruct.Usart234578ClockSelection = RCC_USART234578CLKSOURCE_D2PCLK1;
-        if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK) {
-            Error_Handler();
-        }
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
 
         /* Peripheral clock enable */
         __HAL_RCC_UART4_CLK_ENABLE();
@@ -769,9 +756,7 @@ void HAL_UART_MspInit(UART_HandleTypeDef* huart)
         */
         PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_USART1;
         PeriphClkInitStruct.Usart16ClockSelection = RCC_USART16910CLKSOURCE_D2PCLK2;
-        if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK) {
-            Error_Handler();
-        }
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
 
         /* Peripheral clock enable */
         __HAL_RCC_USART1_CLK_ENABLE();
@@ -857,9 +842,7 @@ static void HAL_FMC_MspInit(void)
     */
     PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_FMC;
     PeriphClkInitStruct.FmcClockSelection = RCC_FMCCLKSOURCE_D1HCLK;
-    if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
 
     /* Peripheral clock enable */
     __HAL_RCC_FMC_CLK_ENABLE();

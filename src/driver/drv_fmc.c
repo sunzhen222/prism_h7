@@ -1,6 +1,7 @@
 #include "drv_fmc.h"
 
 #include "main.h"
+#include "user_assert.h"
 
 SRAM_HandleTypeDef hsram1;
 
@@ -47,7 +48,5 @@ void FmcInit(void)
     writeTiming.DataLatency = 17;
     writeTiming.AccessMode = FMC_ACCESS_MODE_A;
 
-    if (HAL_SRAM_Init(&hsram1, &readTiming, &writeTiming) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_SRAM_Init(&hsram1, &readTiming, &writeTiming) == HAL_OK);
 }

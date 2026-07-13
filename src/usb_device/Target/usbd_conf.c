@@ -24,6 +24,7 @@
 #include "usbd_def.h"
 #include "usbd_core.h"
 #include "usbd_cdc.h"
+#include "user_assert.h"
 
 /* USER CODE BEGIN Includes */
 
@@ -39,7 +40,6 @@
 /* USER CODE END PV */
 
 PCD_HandleTypeDef hpcd_USB_OTG_HS;
-void Error_Handler(void);
 
 /* External functions --------------------------------------------------------*/
 
@@ -83,9 +83,7 @@ void HAL_PCD_MspInit(PCD_HandleTypeDef* pcdHandle)
         PeriphClkInitStruct.PLL3.PLL3VCOSEL = RCC_PLL3VCOWIDE;
         PeriphClkInitStruct.PLL3.PLL3FRACN = 0;
         PeriphClkInitStruct.UsbClockSelection = RCC_USBCLKSOURCE_PLL3;
-        if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK) {
-            Error_Handler();
-        }
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
 
         /** Enable USB Voltage detector
         */
@@ -194,10 +192,9 @@ void HAL_PCD_ResetCallback(PCD_HandleTypeDef *hpcd)
 
     if (hpcd->Init.speed == PCD_SPEED_HIGH) {
         speed = USBD_SPEED_HIGH;
-    } else if (hpcd->Init.speed == PCD_SPEED_FULL) {
-        speed = USBD_SPEED_FULL;
     } else {
-        Error_Handler();
+        ASSERT(hpcd->Init.speed == PCD_SPEED_FULL);
+        speed = USBD_SPEED_FULL;
     }
     /* Set Speed. */
     USBD_LL_SetSpeed((USBD_HandleTypeDef*)hpcd->pData, speed);
@@ -334,9 +331,7 @@ USBD_StatusTypeDef USBD_LL_Init(USBD_HandleTypeDef *pdev)
         hpcd_USB_OTG_HS.Init.vbus_sensing_enable = DISABLE;
         hpcd_USB_OTG_HS.Init.use_dedicated_ep1 = DISABLE;
         hpcd_USB_OTG_HS.Init.use_external_vbus = DISABLE;
-        if (HAL_PCD_Init(&hpcd_USB_OTG_HS) != HAL_OK) {
-            Error_Handler();
-        }
+        ASSERT(HAL_PCD_Init(&hpcd_USB_OTG_HS) == HAL_OK);
 
 #if (USE_HAL_PCD_REGISTER_CALLBACKS == 1U)
         /* Register USB PCD CallBacks */

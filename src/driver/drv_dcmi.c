@@ -1,6 +1,7 @@
 #include "drv_dcmi.h"
 
 #include "main.h"
+#include "user_assert.h"
 
 DCMI_HandleTypeDef hdcmi;
 
@@ -18,7 +19,5 @@ void DcmiInit(void)
     hdcmi.Init.ByteSelectStart = DCMI_OEBS_ODD;
     hdcmi.Init.LineSelectMode = DCMI_LSM_ALL;
     hdcmi.Init.LineSelectStart = DCMI_OELS_ODD;
-    if (HAL_DCMI_Init(&hdcmi) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_DCMI_Init(&hdcmi) == HAL_OK);
 }

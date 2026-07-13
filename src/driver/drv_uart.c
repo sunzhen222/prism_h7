@@ -1,6 +1,7 @@
 #include "drv_uart.h"
 
 #include "main.h"
+#include "user_assert.h"
 
 UART_HandleTypeDef huart1;
 UART_HandleTypeDef huart4;
@@ -27,18 +28,12 @@ static void Usart1Init(void)
     huart1.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
     huart1.Init.ClockPrescaler = UART_PRESCALER_DIV1;
     huart1.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
-    if (HAL_UART_Init(&huart1) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_UARTEx_SetTxFifoThreshold(&huart1, UART_TXFIFO_THRESHOLD_1_8) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_UARTEx_SetRxFifoThreshold(&huart1, UART_RXFIFO_THRESHOLD_1_8) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_UARTEx_DisableFifoMode(&huart1) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_UART_Init(&huart1) == HAL_OK);
+    ASSERT(HAL_UARTEx_SetTxFifoThreshold(&huart1,
+                                         UART_TXFIFO_THRESHOLD_1_8) == HAL_OK);
+    ASSERT(HAL_UARTEx_SetRxFifoThreshold(&huart1,
+                                         UART_RXFIFO_THRESHOLD_1_8) == HAL_OK);
+    ASSERT(HAL_UARTEx_DisableFifoMode(&huart1) == HAL_OK);
 }
 
 static void Uart4Init(void)
@@ -54,18 +49,12 @@ static void Uart4Init(void)
     huart4.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
     huart4.Init.ClockPrescaler = UART_PRESCALER_DIV1;
     huart4.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
-    if (HAL_UART_Init(&huart4) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_UARTEx_SetTxFifoThreshold(&huart4, UART_TXFIFO_THRESHOLD_1_8) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_UARTEx_SetRxFifoThreshold(&huart4, UART_RXFIFO_THRESHOLD_1_8) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_UARTEx_DisableFifoMode(&huart4) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_UART_Init(&huart4) == HAL_OK);
+    ASSERT(HAL_UARTEx_SetTxFifoThreshold(&huart4,
+                                         UART_TXFIFO_THRESHOLD_1_8) == HAL_OK);
+    ASSERT(HAL_UARTEx_SetRxFifoThreshold(&huart4,
+                                         UART_RXFIFO_THRESHOLD_1_8) == HAL_OK);
+    ASSERT(HAL_UARTEx_DisableFifoMode(&huart4) == HAL_OK);
 }
 
 

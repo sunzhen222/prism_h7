@@ -1,6 +1,7 @@
 #include "drv_lcd.h"
 
 #include "main.h"
+#include "user_assert.h"
 
 /*
  * The LCD D/CX pin is connected to FMC_A16. On a 16-bit FMC bus the CPU
@@ -188,21 +189,15 @@ static void LcdBacklightInit(void)
     g_lcdBacklightTimer.Init.Period = LCD_PWM_PERIOD - 1U;
     g_lcdBacklightTimer.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
     g_lcdBacklightTimer.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
-    if (HAL_TIM_PWM_Init(&g_lcdBacklightTimer) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_TIM_PWM_Init(&g_lcdBacklightTimer) == HAL_OK);
 
     OutputConfig.OCMode = TIM_OCMODE_PWM1;
     OutputConfig.Pulse = 0U;
     OutputConfig.OCPolarity = TIM_OCPOLARITY_HIGH;
     OutputConfig.OCFastMode = TIM_OCFAST_DISABLE;
-    if (HAL_TIM_PWM_ConfigChannel(&g_lcdBacklightTimer, &OutputConfig,
-                                  TIM_CHANNEL_1) != HAL_OK) {
-        Error_Handler();
-    }
-    if (HAL_TIM_PWM_Start(&g_lcdBacklightTimer, TIM_CHANNEL_1) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_TIM_PWM_ConfigChannel(&g_lcdBacklightTimer, &OutputConfig,
+                                     TIM_CHANNEL_1) == HAL_OK);
+    ASSERT(HAL_TIM_PWM_Start(&g_lcdBacklightTimer, TIM_CHANNEL_1) == HAL_OK);
 
     g_lcdBacklightInitialized = true;
     LcdSetBacklightDuty(0U);

@@ -1,6 +1,7 @@
 #include "drv_dfsdm.h"
 
 #include "main.h"
+#include "user_assert.h"
 
 DFSDM_Channel_HandleTypeDef hdfsdm1_channel2;
 
@@ -19,7 +20,5 @@ void DfsdmInit(void)
     hdfsdm1_channel2.Init.Awd.Oversampling = 1;
     hdfsdm1_channel2.Init.Offset = 0;
     hdfsdm1_channel2.Init.RightBitShift = 0x00;
-    if (HAL_DFSDM_ChannelInit(&hdfsdm1_channel2) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_DFSDM_ChannelInit(&hdfsdm1_channel2) == HAL_OK);
 }

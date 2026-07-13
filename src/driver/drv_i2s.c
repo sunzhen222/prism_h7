@@ -1,6 +1,7 @@
 #include "drv_i2s.h"
 
 #include "main.h"
+#include "user_assert.h"
 
 I2S_HandleTypeDef hi2s2;
 
@@ -17,7 +18,5 @@ void I2sInit(void)
     hi2s2.Init.WSInversion = I2S_WS_INVERSION_DISABLE;
     hi2s2.Init.Data24BitAlignment = I2S_DATA_24BIT_ALIGNMENT_RIGHT;
     hi2s2.Init.MasterKeepIOState = I2S_MASTER_KEEP_IO_STATE_DISABLE;
-    if (HAL_I2S_Init(&hi2s2) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_I2S_Init(&hi2s2) == HAL_OK);
 }

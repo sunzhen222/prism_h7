@@ -3,6 +3,7 @@
 #include "cmsis_os2.h"
 #include "drv_sys.h"
 #include "startup_task.h"
+#include "user_assert.h"
 
 int main(void)
 {
@@ -12,9 +13,8 @@ int main(void)
 
     osKernelInitialize();
     CreateStartupTask();
-    osKernelStart();
+    ASSERT(osKernelStart() == osOK);
 
-    Error_Handler();
     return 0;
 }
 
@@ -24,18 +24,3 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
         HAL_IncTick();
     }
 }
-
-void Error_Handler(void)
-{
-    __disable_irq();
-    for (;;) {
-    }
-}
-
-#ifdef USE_FULL_ASSERT
-void assert_failed(uint8_t *file, uint32_t line)
-{
-    (void)file;
-    (void)line;
-}
-#endif

@@ -1,6 +1,7 @@
 #include "drv_sys.h"
 
 #include "main.h"
+#include "user_assert.h"
 
 void MpuConfig(void)
 {
@@ -63,9 +64,7 @@ void SystemClockConfig(void)
     RCC_OscInitStruct.PLL.PLLRGE = RCC_PLL1VCIRANGE_3;
     RCC_OscInitStruct.PLL.PLLVCOSEL = RCC_PLL1VCOWIDE;
     RCC_OscInitStruct.PLL.PLLFRACN = 0;
-    if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_RCC_OscConfig(&RCC_OscInitStruct) == HAL_OK);
 
     RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK
                                   | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2
@@ -78,8 +77,7 @@ void SystemClockConfig(void)
     RCC_ClkInitStruct.APB2CLKDivider = RCC_APB2_DIV2;
     RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV2;
 
-    if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK) {
-        Error_Handler();
-    }
+    ASSERT(HAL_RCC_ClockConfig(&RCC_ClkInitStruct,
+                               FLASH_LATENCY_2) == HAL_OK);
     HAL_RCC_MCOConfig(RCC_MCO1, RCC_MCO1SOURCE_HSI, RCC_MCODIV_1);
 }

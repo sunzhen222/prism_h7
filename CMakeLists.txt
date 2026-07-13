@@ -32,6 +32,9 @@ file(GLOB CORE_FILES CONFIGURE_DEPENDS "${CORE_DIR}/*.c")
 file(GLOB DRIVER_FILES CONFIGURE_DEPENDS "${DRIVER_DIR}/*.c")
 file(GLOB TASKS_FILES CONFIGURE_DEPENDS "${TASKS_DIR}/*.c")
 file(GLOB UTILS_FILES CONFIGURE_DEPENDS "${UTILS_DIR}/*.c")
+# user_fs requires the FatFs, MD5 and block-device modules used by
+# cipher_node_touch. They are not part of prism_h7 yet.
+list(FILTER UTILS_FILES EXCLUDE REGEX "[/\\\\]user_fs\\.c$")
 file(GLOB USB_APP_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/App/*.c")
 file(GLOB USB_TARGET_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/Target/*.c")
 
