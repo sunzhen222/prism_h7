@@ -3,6 +3,12 @@
 #include "main.h"
 #include "user_assert.h"
 
+void HAL_MspInit(void)
+{
+    __HAL_RCC_SYSCFG_CLK_ENABLE();
+    HAL_NVIC_SetPriority(PendSV_IRQn, 15, 0);
+}
+
 void MpuConfig(void)
 {
     MPU_Region_InitTypeDef MPU_InitStruct = {0};

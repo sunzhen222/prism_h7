@@ -5,6 +5,46 @@
 
 I2S_HandleTypeDef hi2s2;
 
+void HAL_I2S_MspInit(I2S_HandleTypeDef *i2s)
+{
+    GPIO_InitTypeDef gpioInit = {0};
+    RCC_PeriphCLKInitTypeDef clockInit = {0};
+
+    if (i2s->Instance != SPI2) {
+        return;
+    }
+
+    clockInit.PeriphClockSelection = RCC_PERIPHCLK_SPI2;
+    clockInit.PLL2.PLL2M = 1;
+    clockInit.PLL2.PLL2N = 45;
+    clockInit.PLL2.PLL2P = 2;
+    clockInit.PLL2.PLL2Q = 2;
+    clockInit.PLL2.PLL2R = 2;
+    clockInit.PLL2.PLL2RGE = RCC_PLL2VCIRANGE_3;
+    clockInit.PLL2.PLL2VCOSEL = RCC_PLL2VCOWIDE;
+    clockInit.PLL2.PLL2FRACN = 0;
+    clockInit.Spi123ClockSelection = RCC_SPI123CLKSOURCE_PLL2;
+    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+
+    __HAL_RCC_SPI2_CLK_ENABLE();
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+
+    gpioInit.Pin = GPIO_PIN_1;
+    gpioInit.Mode = GPIO_MODE_AF_PP;
+    gpioInit.Pull = GPIO_NOPULL;
+    gpioInit.Speed = GPIO_SPEED_FREQ_LOW;
+    gpioInit.Alternate = GPIO_AF5_SPI2;
+    HAL_GPIO_Init(GPIOC, &gpioInit);
+
+    gpioInit.Pin = GPIO_PIN_12;
+    HAL_GPIO_Init(GPIOB, &gpioInit);
+
+    gpioInit.Pin = GPIO_PIN_9;
+    HAL_GPIO_Init(GPIOA, &gpioInit);
+}
+
 void I2sInit(void)
 {
     hi2s2.Instance = SPI2;

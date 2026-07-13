@@ -101,24 +101,6 @@ void HAL_PCD_MspInit(PCD_HandleTypeDef* pcdHandle)
     }
 }
 
-void HAL_PCD_MspDeInit(PCD_HandleTypeDef* pcdHandle)
-{
-    if (pcdHandle->Instance == USB_OTG_HS) {
-        /* USER CODE BEGIN USB_OTG_HS_MspDeInit 0 */
-
-        /* USER CODE END USB_OTG_HS_MspDeInit 0 */
-        /* Peripheral clock disable */
-        __HAL_RCC_USB_OTG_HS_CLK_DISABLE();
-
-        /* Peripheral interrupt Deinit*/
-        HAL_NVIC_DisableIRQ(OTG_HS_IRQn);
-
-        /* USER CODE BEGIN USB_OTG_HS_MspDeInit 1 */
-
-        /* USER CODE END USB_OTG_HS_MspDeInit 1 */
-    }
-}
-
 /**
   * @brief  Setup stage callback
   * @param  hpcd: PCD handle

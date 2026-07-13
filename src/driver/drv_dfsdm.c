@@ -5,6 +5,38 @@
 
 DFSDM_Channel_HandleTypeDef hdfsdm1_channel2;
 
+void HAL_DFSDM_ChannelMspInit(DFSDM_Channel_HandleTypeDef *channel)
+{
+    static bool initialized;
+    GPIO_InitTypeDef gpioInit = {0};
+    RCC_PeriphCLKInitTypeDef clockInit = {0};
+
+    (void)channel;
+    if (initialized) {
+        return;
+    }
+    initialized = true;
+
+    clockInit.PeriphClockSelection = RCC_PERIPHCLK_DFSDM1;
+    clockInit.Dfsdm1ClockSelection = RCC_DFSDM1CLKSOURCE_D2PCLK1;
+    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+
+    __HAL_RCC_DFSDM1_CLK_ENABLE();
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+
+    gpioInit.Pin = GPIO_PIN_5;
+    gpioInit.Mode = GPIO_MODE_AF_PP;
+    gpioInit.Pull = GPIO_NOPULL;
+    gpioInit.Speed = GPIO_SPEED_FREQ_LOW;
+    gpioInit.Alternate = GPIO_AF3_DFSDM1;
+    HAL_GPIO_Init(GPIOC, &gpioInit);
+
+    gpioInit.Pin = GPIO_PIN_0;
+    gpioInit.Alternate = GPIO_AF6_DFSDM1;
+    HAL_GPIO_Init(GPIOB, &gpioInit);
+}
+
 void DfsdmInit(void)
 {
     hdfsdm1_channel2.Instance = DFSDM1_Channel2;

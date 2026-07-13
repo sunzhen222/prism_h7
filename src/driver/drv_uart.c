@@ -9,6 +9,43 @@ UART_HandleTypeDef huart4;
 static void Usart1Init(void);
 static void Uart4Init(void);
 
+void HAL_UART_MspInit(UART_HandleTypeDef *uart)
+{
+    GPIO_InitTypeDef gpioInit = {0};
+    RCC_PeriphCLKInitTypeDef clockInit = {0};
+
+    if (uart->Instance == UART4) {
+        clockInit.PeriphClockSelection = RCC_PERIPHCLK_UART4;
+        clockInit.Usart234578ClockSelection =
+            RCC_USART234578CLKSOURCE_D2PCLK1;
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+
+        __HAL_RCC_UART4_CLK_ENABLE();
+        __HAL_RCC_GPIOB_CLK_ENABLE();
+
+        gpioInit.Pin = GPIO_PIN_8 | GPIO_PIN_9;
+        gpioInit.Mode = GPIO_MODE_AF_PP;
+        gpioInit.Pull = GPIO_NOPULL;
+        gpioInit.Speed = GPIO_SPEED_FREQ_LOW;
+        gpioInit.Alternate = GPIO_AF8_UART4;
+        HAL_GPIO_Init(GPIOB, &gpioInit);
+    } else if (uart->Instance == USART1) {
+        clockInit.PeriphClockSelection = RCC_PERIPHCLK_USART1;
+        clockInit.Usart16ClockSelection = RCC_USART16910CLKSOURCE_D2PCLK2;
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+
+        __HAL_RCC_USART1_CLK_ENABLE();
+        __HAL_RCC_GPIOB_CLK_ENABLE();
+
+        gpioInit.Pin = GPIO_PIN_14 | GPIO_PIN_15;
+        gpioInit.Mode = GPIO_MODE_AF_PP;
+        gpioInit.Pull = GPIO_NOPULL;
+        gpioInit.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+        gpioInit.Alternate = GPIO_AF4_USART1;
+        HAL_GPIO_Init(GPIOB, &gpioInit);
+    }
+}
+
 void UartInit(void)
 {
     Usart1Init();

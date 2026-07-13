@@ -9,6 +9,42 @@ I2C_HandleTypeDef hi2c4;
 static void I2c2Init(void);
 static void I2c4Init(void);
 
+void HAL_I2C_MspInit(I2C_HandleTypeDef *i2c)
+{
+    GPIO_InitTypeDef gpioInit = {0};
+    RCC_PeriphCLKInitTypeDef clockInit = {0};
+
+    if (i2c->Instance == I2C2) {
+        clockInit.PeriphClockSelection = RCC_PERIPHCLK_I2C2;
+        clockInit.I2c123ClockSelection = RCC_I2C1235CLKSOURCE_D2PCLK1;
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+
+        __HAL_RCC_GPIOB_CLK_ENABLE();
+        gpioInit.Pin = GPIO_PIN_10 | GPIO_PIN_11;
+        gpioInit.Mode = GPIO_MODE_AF_OD;
+        gpioInit.Pull = GPIO_NOPULL;
+        gpioInit.Speed = GPIO_SPEED_FREQ_LOW;
+        gpioInit.Alternate = GPIO_AF4_I2C2;
+        HAL_GPIO_Init(GPIOB, &gpioInit);
+
+        __HAL_RCC_I2C2_CLK_ENABLE();
+    } else if (i2c->Instance == I2C4) {
+        clockInit.PeriphClockSelection = RCC_PERIPHCLK_I2C4;
+        clockInit.I2c4ClockSelection = RCC_I2C4CLKSOURCE_D3PCLK1;
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+
+        __HAL_RCC_GPIOF_CLK_ENABLE();
+        gpioInit.Pin = GPIO_PIN_14 | GPIO_PIN_15;
+        gpioInit.Mode = GPIO_MODE_AF_OD;
+        gpioInit.Pull = GPIO_NOPULL;
+        gpioInit.Speed = GPIO_SPEED_FREQ_LOW;
+        gpioInit.Alternate = GPIO_AF4_I2C4;
+        HAL_GPIO_Init(GPIOF, &gpioInit);
+
+        __HAL_RCC_I2C4_CLK_ENABLE();
+    }
+}
+
 void I2cInit(void)
 {
     I2c2Init();
