@@ -6,7 +6,8 @@ SRAM_HandleTypeDef hsram1;
 
 void FmcInit(void)
 {
-    FMC_NORSRAM_TimingTypeDef Timing = {0};
+    FMC_NORSRAM_TimingTypeDef readTiming = {0};
+    FMC_NORSRAM_TimingTypeDef writeTiming = {0};
 
     hsram1.Instance = FMC_NORSRAM_DEVICE;
     hsram1.Extended = FMC_NORSRAM_EXTENDED_DEVICE;
@@ -19,22 +20,34 @@ void FmcInit(void)
     hsram1.Init.WaitSignalActive = FMC_WAIT_TIMING_BEFORE_WS;
     hsram1.Init.WriteOperation = FMC_WRITE_OPERATION_ENABLE;
     hsram1.Init.WaitSignal = FMC_WAIT_SIGNAL_DISABLE;
-    hsram1.Init.ExtendedMode = FMC_EXTENDED_MODE_DISABLE;
+    hsram1.Init.ExtendedMode = FMC_EXTENDED_MODE_ENABLE;
     hsram1.Init.AsynchronousWait = FMC_ASYNCHRONOUS_WAIT_DISABLE;
     hsram1.Init.WriteBurst = FMC_WRITE_BURST_DISABLE;
     hsram1.Init.ContinuousClock = FMC_CONTINUOUS_CLOCK_SYNC_ONLY;
     hsram1.Init.WriteFifo = FMC_WRITE_FIFO_ENABLE;
     hsram1.Init.PageSize = FMC_PAGE_SIZE_NONE;
 
-    Timing.AddressSetupTime = 15;
-    Timing.AddressHoldTime = 15;
-    Timing.DataSetupTime = 255;
-    Timing.BusTurnAroundDuration = 15;
-    Timing.CLKDivision = 16;
-    Timing.DataLatency = 17;
-    Timing.AccessMode = FMC_ACCESS_MODE_A;
+    /*
+     * FMC is clocked at 200 MHz. Keep reads conservative and use separate
+     * write timings that satisfy the ILI9488 40 ns minimum write cycle.
+     */
+    readTiming.AddressSetupTime = 15;
+    readTiming.AddressHoldTime = 1;
+    readTiming.DataSetupTime = 90;
+    readTiming.BusTurnAroundDuration = 1;
+    readTiming.CLKDivision = 16;
+    readTiming.DataLatency = 17;
+    readTiming.AccessMode = FMC_ACCESS_MODE_A;
 
-    if (HAL_SRAM_Init(&hsram1, &Timing, NULL) != HAL_OK) {
+    writeTiming.AddressSetupTime = 4;
+    writeTiming.AddressHoldTime = 1;
+    writeTiming.DataSetupTime = 6;
+    writeTiming.BusTurnAroundDuration = 1;
+    writeTiming.CLKDivision = 16;
+    writeTiming.DataLatency = 17;
+    writeTiming.AccessMode = FMC_ACCESS_MODE_A;
+
+    if (HAL_SRAM_Init(&hsram1, &readTiming, &writeTiming) != HAL_OK) {
         Error_Handler();
     }
 }

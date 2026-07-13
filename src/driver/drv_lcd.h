@@ -1,0 +1,27 @@
+#ifndef DRV_LCD_H
+#define DRV_LCD_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define LCD_DISPLAY_WIDTH  320U
+#define LCD_DISPLAY_HEIGHT 480U
+
+void LcdInit(void);
+void LcdOpen(void);
+void LcdClose(void);
+bool LcdIsOpen(void);
+void SetLcdBackLight(uint32_t brightness);
+void LcdReset(void);
+
+/*
+ * Coordinates are inclusive. The pixel map must contain RGB565 uint16_t
+ * values for the complete rectangle, in row-major order.
+ */
+void LcdDraw(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY,
+             const void *map);
+
+/* The low 16 bits of color contain an RGB565 value. */
+void LcdClear(uint16_t color);
+
+#endif
