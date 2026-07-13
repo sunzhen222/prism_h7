@@ -10,6 +10,7 @@
 #include "drv_qspi.h"
 #include "drv_uart.h"
 #include "test_task.h"
+#include "touch_task.h"
 #include "usb_device.h"
 
 void Startup(void)
@@ -26,4 +27,5 @@ void Startup(void)
     MX_USB_DEVICE_Init();
 
     CreateTestTask();
+    CreateTouchTask();
 }

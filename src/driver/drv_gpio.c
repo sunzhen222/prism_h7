@@ -1,5 +1,6 @@
 #include "drv_gpio.h"
 
+#include "drv_touch.h"
 #include "main.h"
 
 void GpioInit(void)
@@ -29,4 +30,11 @@ void GpioInit(void)
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF0_MCO;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+}
+
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+    if (GPIO_Pin == GPIO_PIN_12) {
+        TouchPadIntHandler();
+    }
 }
