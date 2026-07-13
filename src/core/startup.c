@@ -1,0 +1,29 @@
+#include "startup.h"
+
+#include "drv_dcmi.h"
+#include "drv_dfsdm.h"
+#include "drv_fmc.h"
+#include "drv_gpio.h"
+#include "drv_i2c.h"
+#include "drv_i2s.h"
+#include "drv_lcd.h"
+#include "drv_qspi.h"
+#include "drv_uart.h"
+#include "test_task.h"
+#include "usb_device.h"
+
+void Startup(void)
+{
+    UartInit();
+    GpioInit();
+    DcmiInit();
+    DfsdmInit();
+    FmcInit();
+    LcdInit();
+    I2cInit();
+    I2sInit();
+    QspiInit();
+    MX_USB_DEVICE_Init();
+
+    CreateTestTask();
+}
