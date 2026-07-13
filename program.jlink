@@ -1,0 +1,9 @@
+device STM32H723ZG
+si SWD
+speed 4000
+r
+h
+loadfile prism_h7.hex
+r
+g
+q

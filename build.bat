@@ -1,37 +1,92 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableDelayedExpansion
 
-set "SCRIPT_DIR=%~dp0"
-set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
-set "BUILD_FOLDER=%SCRIPT_DIR%\build"
-set "BUILD_TYPE=Debug"
-set "BUILD_REBUILD=false"
+SET SCRIPT_DIR=%~dp0
+SET SCRIPT_DIR=%SCRIPT_DIR:~0,-1%
+SET build_simulator=false
+SET build_rebuild=false
+SET build_copy=false
+SET build_flash=false
+SET target_min_bytes=768000
+SET target_max_bytes=819200
+
 
 for %%i in (%*) do (
-    if /I "%%~i"=="rebuild" set "BUILD_REBUILD=true"
-    if /I "%%~i"=="Debug" set "BUILD_TYPE=Debug"
-    if /I "%%~i"=="Release" set "BUILD_TYPE=Release"
-    if /I "%%~i"=="RelWithDebInfo" set "BUILD_TYPE=RelWithDebInfo"
-    if /I "%%~i"=="MinSizeRel" set "BUILD_TYPE=MinSizeRel"
+    if /I "%%i"=="simulator" (
+        set build_simulator=true
+    )
+    if /I "%%i"=="rebuild" (
+        set build_rebuild=true
+    )
+    if /I "%%i"=="copy" (
+        set build_copy=true
+    )
+    if /I "%%i"=="flash" (
+        set build_flash=true
+    )
 )
 
-if "%BUILD_REBUILD%"=="true" (
-    if exist "%BUILD_FOLDER%" rd /s /q "%BUILD_FOLDER%"
+if "%build_simulator%"=="true" (
+    SET BUILD_FOLDER=%SCRIPT_DIR%\simulator_build
+) else (
+    SET BUILD_FOLDER=%SCRIPT_DIR%\build
 )
 
-if not exist "%BUILD_FOLDER%" mkdir "%BUILD_FOLDER%"
+if "%build_rebuild%"=="true" (
+    rd /s /q %BUILD_FOLDER%
+)
 
-cmake -S "%SCRIPT_DIR%" -B "%BUILD_FOLDER%" -G "Ninja" -DCMAKE_BUILD_TYPE=%BUILD_TYPE%
-if errorlevel 1 goto :error
+if not exist %BUILD_FOLDER% (
+    mkdir %BUILD_FOLDER%
+)
 
-cmake --build "%BUILD_FOLDER%"
-if errorlevel 1 goto :error
+pushd %BUILD_FOLDER%
 
-echo Build completed: %BUILD_FOLDER%\prism_h7.elf
+del /q prism_h7.elf >nul 2>&1
+del /q prism_h7.bin >nul 2>&1
+del /q prism_h7.hex >nul 2>&1
+del /q update.bin >nul 2>&1
+del /q prism_h7.exe >nul 2>&1
+
+if "%build_simulator%"=="true" (
+    echo Simulator build is not configured for prism_h7.
+    popd
+    endlocal
+    exit /b 1
+)
+
+cmake .. -G "Ninja"
+if errorlevel 1 (
+    popd
+    endlocal
+    exit /b 1
+)
+cmake --build .
+if errorlevel 1 (
+    popd
+    endlocal
+    exit /b 1
+)
+if exist prism_h7.bin (
+    copy /Y /B "%SCRIPT_DIR%\tools\ota_file_maker\key.json" "key.json"
+    "%SCRIPT_DIR%\tools\ota_file_maker\OTA_File_Maker_Console.exe" mcu prism_h7.bin update.bin aes
+    if "%build_copy%"=="true" (
+        set target_drive=
+        for /f "usebackq delims=" %%d in (`powershell -NoProfile -Command "$min=%target_min_bytes%;$max=%target_max_bytes%;Get-CimInstance Win32_LogicalDisk | Where-Object { $_.DriveType -in 2,3 -and $_.Size -ge $min -and $_.Size -le $max } | Select-Object -ExpandProperty DeviceID -First 1"`) do set target_drive=%%d
+        if defined target_drive (
+            echo Copy update.bin to !target_drive!\update.bin
+            copy /b "update.bin" "!target_drive!\update.bin"
+        ) else (
+            echo [WARN] No drive found in !target_min_bytes!~!target_max_bytes! bytes. Skip copy.
+        )
+    )
+)
+
+if exist prism_h7.hex (
+    if "%build_flash%"=="true" (
+        JLink -CommanderScript "../program.jlink"
+    )
+)
+
+popd
 endlocal
-exit /b 0
-
-:error
-set "EXIT_CODE=%errorlevel%"
-echo Build failed with exit code %EXIT_CODE%.
-endlocal & exit /b %EXIT_CODE%
