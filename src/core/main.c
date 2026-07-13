@@ -16,8 +16,8 @@ int main(void)
 {
     MpuConfig();
     HAL_Init();
-    UartInit();
     SystemClockConfig();
+    UartInit();
 
     GpioInit();
     DcmiInit();
