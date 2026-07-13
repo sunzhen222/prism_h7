@@ -1,0 +1,41 @@
+{
+    "configurations": [
+        {
+            "name": "prism_h7",
+            "defines": [
+                "USE_HAL_DRIVER",
+                "STM32H723xx",
+                "DEBUG"
+            ],
+            "compilerPath": "C:/msys64/mingw64/bin/arm-none-eabi-gcc.exe",
+            "compilerArgs": [
+                "-mcpu=cortex-m7",
+                "-mfpu=fpv5-d16",
+                "-mfloat-abi=hard"
+            ],
+            "cStandard": "c11",
+            "cppStandard": "c++17",
+            "intelliSenseMode": "windows-gcc-arm",
+            "compileCommands": "${workspaceFolder}/build/compile_commands.json",
+            "includePath": [
+                "${workspaceFolder}/src/core",
+                "${workspaceFolder}/src/driver",
+                "${workspaceFolder}/src/tasks",
+                "${workspaceFolder}/src/utils",
+                "${workspaceFolder}/src/usb_device/App",
+                "${workspaceFolder}/src/usb_device/Target",
+                "${workspaceFolder}/src/usb_device/STM32_USB_Device_Library/Core/Inc",
+                "${workspaceFolder}/src/usb_device/STM32_USB_Device_Library/Class/CDC/Inc",
+                "${workspaceFolder}/src/st_libs/STM32H7xx_HAL_Driver/Inc",
+                "${workspaceFolder}/src/st_libs/STM32H7xx_HAL_Driver/Inc/Legacy",
+                "${workspaceFolder}/src/st_libs/CMSIS/Device/ST/STM32H7xx/Include",
+                "${workspaceFolder}/src/st_libs/CMSIS/Include",
+                "${workspaceFolder}/src/FreeRTOS",
+                "${workspaceFolder}/src/FreeRTOS/Source/include",
+                "${workspaceFolder}/src/FreeRTOS/CMSIS_RTOS_V2",
+                "${workspaceFolder}/src/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1"
+            ]
+        }
+    ],
+    "version": 4
+}

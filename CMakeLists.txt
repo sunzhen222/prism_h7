@@ -1,0 +1,137 @@
+cmake_minimum_required(VERSION 3.22)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS ON)
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Debug)
+endif()
+
+set(CMAKE_PROJECT_NAME prism_h7)
+if(NOT CMAKE_TOOLCHAIN_FILE)
+    include(cmake/gcc-arm-none-eabi.cmake)
+endif()
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+project(${CMAKE_PROJECT_NAME} LANGUAGES C ASM)
+
+set(SOURCE_DIR "${CMAKE_SOURCE_DIR}/src")
+set(CORE_DIR "${SOURCE_DIR}/core")
+set(DRIVER_DIR "${SOURCE_DIR}/driver")
+set(TASKS_DIR "${SOURCE_DIR}/tasks")
+set(UTILS_DIR "${SOURCE_DIR}/utils")
+set(FREERTOS_DIR "${SOURCE_DIR}/FreeRTOS")
+set(FREERTOS_SOURCE_DIR "${FREERTOS_DIR}/Source")
+set(ST_LIBS_DIR "${SOURCE_DIR}/st_libs")
+set(HAL_DRIVER_DIR "${ST_LIBS_DIR}/STM32H7xx_HAL_Driver")
+set(CMSIS_DIR "${ST_LIBS_DIR}/CMSIS")
+set(USB_DEVICE_DIR "${SOURCE_DIR}/usb_device")
+
+file(GLOB CORE_FILES CONFIGURE_DEPENDS "${CORE_DIR}/*.c")
+file(GLOB DRIVER_FILES CONFIGURE_DEPENDS "${DRIVER_DIR}/*.c")
+file(GLOB TASKS_FILES CONFIGURE_DEPENDS "${TASKS_DIR}/*.c")
+file(GLOB UTILS_FILES CONFIGURE_DEPENDS "${UTILS_DIR}/*.c")
+file(GLOB USB_APP_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/App/*.c")
+file(GLOB USB_TARGET_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/Target/*.c")
+
+set(HAL_DRIVER_FILES
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_pcd.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_pcd_ex.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_ll_usb.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_rcc.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_rcc_ex.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_flash.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_flash_ex.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_gpio.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_hsem.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_dma.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_dma_ex.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_mdma.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_pwr.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_pwr_ex.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_cortex.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_i2c.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_i2c_ex.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_exti.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_dcmi.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_dfsdm.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_ll_fmc.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_sram.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_i2s.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_ospi.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_tim.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_tim_ex.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_uart.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_uart_ex.c
+)
+
+set(FREERTOS_FILES
+    ${FREERTOS_SOURCE_DIR}/croutine.c
+    ${FREERTOS_SOURCE_DIR}/event_groups.c
+    ${FREERTOS_SOURCE_DIR}/list.c
+    ${FREERTOS_SOURCE_DIR}/queue.c
+    ${FREERTOS_SOURCE_DIR}/stream_buffer.c
+    ${FREERTOS_SOURCE_DIR}/tasks.c
+    ${FREERTOS_SOURCE_DIR}/timers.c
+    ${FREERTOS_SOURCE_DIR}/portable/MemMang/heap_4.c
+    ${FREERTOS_SOURCE_DIR}/portable/GCC/ARM_CM7/r0p1/port.c
+    ${FREERTOS_DIR}/CMSIS_RTOS_V2/cmsis_os2.c
+)
+
+set(USB_LIBRARY_FILES
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Core/Src/usbd_core.c
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Core/Src/usbd_ctlreq.c
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Core/Src/usbd_ioreq.c
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class/CDC/Src/usbd_cdc.c
+)
+
+add_executable(${PROJECT_NAME}
+    ${CORE_FILES}
+    ${DRIVER_FILES}
+    ${TASKS_FILES}
+    ${UTILS_FILES}
+    ${USB_APP_FILES}
+    ${USB_TARGET_FILES}
+    ${HAL_DRIVER_FILES}
+    ${FREERTOS_FILES}
+    ${USB_LIBRARY_FILES}
+    ${SOURCE_DIR}/startup_stm32h723xx.s
+)
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+    USE_HAL_DRIVER
+    STM32H723xx
+    $<$<CONFIG:Debug>:DEBUG>
+)
+
+target_include_directories(${PROJECT_NAME} PRIVATE
+    ${CORE_DIR}
+    ${DRIVER_DIR}
+    ${TASKS_DIR}
+    ${UTILS_DIR}
+    ${USB_DEVICE_DIR}/App
+    ${USB_DEVICE_DIR}/Target
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Core/Inc
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class/CDC/Inc
+    ${HAL_DRIVER_DIR}/Inc
+    ${HAL_DRIVER_DIR}/Inc/Legacy
+    ${CMSIS_DIR}/Device/ST/STM32H7xx/Include
+    ${CMSIS_DIR}/Include
+    ${FREERTOS_DIR}
+    ${FREERTOS_SOURCE_DIR}/include
+    ${FREERTOS_DIR}/CMSIS_RTOS_V2
+    ${FREERTOS_SOURCE_DIR}/portable/GCC/ARM_CM7/r0p1
+)
+
+set(HEX_FILE "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}.hex")
+set(BIN_FILE "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}.bin")
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:${PROJECT_NAME}> ${HEX_FILE}
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${PROJECT_NAME}> ${BIN_FILE}
+    COMMAND ${CMAKE_SIZE} --format=berkeley $<TARGET_FILE:${PROJECT_NAME}>
+    BYPRODUCTS ${HEX_FILE} ${BIN_FILE}
+    COMMENT "Generating ${PROJECT_NAME}.hex and ${PROJECT_NAME}.bin"
+    VERBATIM
+)
