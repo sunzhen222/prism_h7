@@ -20,6 +20,7 @@
 #include "test_task.h"
 #include "touch_task.h"
 #include "usb_device.h"
+#include "user_fs.h"
 
 void Startup(void)
 {
@@ -37,6 +38,7 @@ void Startup(void)
     I2sInit();
     RngInit();
     FlashInit();
+    FsMount();
     PsramInit();
     MX_USB_DEVICE_Init();
 

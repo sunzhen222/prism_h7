@@ -29,15 +29,16 @@ set(HAL_DRIVER_DIR "${ST_LIBS_DIR}/STM32H7xx_HAL_Driver")
 set(CMSIS_DIR "${ST_LIBS_DIR}/CMSIS")
 set(USB_DEVICE_DIR "${SOURCE_DIR}/usb_device")
 set(CM_BACKTRACE_DIR "${SOURCE_DIR}/cm_backtrace")
+set(FATFS_DIR "${SOURCE_DIR}/fatfs")
+set(CHECKSUM_DIR "${SOURCE_DIR}/components/checksum")
 
 file(GLOB CORE_FILES CONFIGURE_DEPENDS "${CORE_DIR}/*.c")
 file(GLOB DRIVER_FILES CONFIGURE_DEPENDS "${DRIVER_DIR}/*.c")
 file(GLOB TASKS_FILES CONFIGURE_DEPENDS "${TASKS_DIR}/*.c")
 file(GLOB TEST_FILES CONFIGURE_DEPENDS "${TEST_DIR}/*.c")
 file(GLOB UTILS_FILES CONFIGURE_DEPENDS "${UTILS_DIR}/*.c")
-# user_fs requires the FatFs, MD5 and block-device modules used by
-# cipher_node_touch. They are not part of prism_h7 yet.
-list(FILTER UTILS_FILES EXCLUDE REGEX "[/\\\\]user_fs\\.c$")
+file(GLOB FATFS_FILES CONFIGURE_DEPENDS "${FATFS_DIR}/*.c")
+file(GLOB CHECKSUM_FILES CONFIGURE_DEPENDS "${CHECKSUM_DIR}/*.c")
 file(GLOB USB_APP_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/App/*.c")
 file(GLOB USB_TARGET_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/Target/*.c")
 file(GLOB CM_BACKTRACE_FILES CONFIGURE_DEPENDS "${CM_BACKTRACE_DIR}/*.c")
@@ -104,6 +105,8 @@ add_executable(${PROJECT_NAME}
     ${TASKS_FILES}
     ${TEST_FILES}
     ${UTILS_FILES}
+    ${FATFS_FILES}
+    ${CHECKSUM_FILES}
     ${USB_APP_FILES}
     ${USB_TARGET_FILES}
     ${CM_BACKTRACE_FILES}
@@ -126,6 +129,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${TASKS_DIR}
     ${TEST_DIR}
     ${UTILS_DIR}
+    ${FATFS_DIR}
+    ${CHECKSUM_DIR}
     ${CM_BACKTRACE_DIR}
     ${USB_DEVICE_DIR}/App
     ${USB_DEVICE_DIR}/Target
