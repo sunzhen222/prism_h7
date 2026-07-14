@@ -1,5 +1,6 @@
 #include "drv_sys.h"
 
+#include "drv_psram.h"
 #include "main.h"
 #include "user_assert.h"
 
@@ -47,7 +48,7 @@ void MpuConfig(void)
     /* OCTOSPI2 exposes the PSRAM as non-cacheable memory at 0x70000000. */
     MPU_InitStruct.Enable = MPU_REGION_ENABLE;
     MPU_InitStruct.Number = MPU_REGION_NUMBER2;
-    MPU_InitStruct.BaseAddress = 0x70000000U;
+    MPU_InitStruct.BaseAddress = PSRAM_BASE_ADDRESS;
     MPU_InitStruct.Size = MPU_REGION_SIZE_8MB;
     MPU_InitStruct.SubRegionDisable = 0x00;
     MPU_InitStruct.TypeExtField = MPU_TEX_LEVEL0;

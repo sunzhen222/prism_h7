@@ -8,7 +8,7 @@
 #include "drv_i2c.h"
 #include "drv_i2s.h"
 #include "drv_lcd.h"
-#include "drv_qspi.h"
+#include "drv_psram.h"
 #include "drv_uart.h"
 #include "test_task.h"
 #include "touch_task.h"
@@ -24,7 +24,7 @@ void Startup(void)
     LcdInit();
     I2cInit();
     I2sInit();
-    QspiInit();
+    PsramInit();
     MX_USB_DEVICE_Init();
 
     CreateCmdTask();
