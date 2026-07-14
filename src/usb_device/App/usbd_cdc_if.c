@@ -20,6 +20,8 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "usbd_cdc_if.h"
+#include "cmd_task.h"
+#include "usb_task.h"
 
 /* USER CODE BEGIN INCLUDE */
 
@@ -154,7 +156,8 @@ static int8_t CDC_Init_HS(void)
 {
     /* USER CODE BEGIN 8 */
     /* Set Application Buffers */
-    USBD_CDC_SetTxBuffer(&hUsbDeviceHS, UserTxBufferHS, 0);
+    USBD_CDC_SetTxBuffer(&hUsbDeviceHS, UserTxBufferHS, 0U,
+                         (uint8_t)hUsbDeviceHS.classId);
     USBD_CDC_SetRxBuffer(&hUsbDeviceHS, UserRxBufferHS);
     return (USBD_OK);
     /* USER CODE END 8 */
@@ -270,8 +273,10 @@ static int8_t CDC_Control_HS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
   */
 static int8_t CDC_Receive_HS(uint8_t* Buf, uint32_t *Len)
 {
-    (void)Len;
     /* USER CODE BEGIN 11 */
+    for (uint32_t index = 0U; index < *Len; index++) {
+        TestCmdRcvByte(Buf[index]);
+    }
     USBD_CDC_SetRxBuffer(&hUsbDeviceHS, &Buf[0]);
     USBD_CDC_ReceivePacket(&hUsbDeviceHS);
     return (USBD_OK);
@@ -288,13 +293,15 @@ static int8_t CDC_Receive_HS(uint8_t* Buf, uint32_t *Len)
 uint8_t CDC_Transmit_HS(uint8_t* Buf, uint16_t Len)
 {
     uint8_t result = USBD_OK;
+    uint8_t classId = USBD_CoreFindEP(&hUsbDeviceHS, CDC_IN_EP);
     /* USER CODE BEGIN 12 */
-    USBD_CDC_HandleTypeDef *hcdc = (USBD_CDC_HandleTypeDef*)hUsbDeviceHS.pClassData;
-    if (hcdc->TxState != 0) {
+    USBD_CDC_HandleTypeDef *hcdc =
+        (USBD_CDC_HandleTypeDef *)hUsbDeviceHS.pClassDataCmsit[classId];
+    if ((hcdc == NULL) || (hcdc->TxState != 0U)) {
         return USBD_BUSY;
     }
-    USBD_CDC_SetTxBuffer(&hUsbDeviceHS, Buf, Len);
-    result = USBD_CDC_TransmitPacket(&hUsbDeviceHS);
+    USBD_CDC_SetTxBuffer(&hUsbDeviceHS, Buf, Len, classId);
+    result = USBD_CDC_TransmitPacket(&hUsbDeviceHS, classId);
     /* USER CODE END 12 */
     return result;
 }
@@ -318,6 +325,7 @@ static int8_t CDC_TransmitCplt_HS(uint8_t *Buf, uint32_t *Len, uint8_t epnum)
     UNUSED(Buf);
     UNUSED(Len);
     UNUSED(epnum);
+    UsbCdcTransmitComplete();
     /* USER CODE END 14 */
     return result;
 }

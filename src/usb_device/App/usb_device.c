@@ -25,6 +25,9 @@
 #include "usbd_desc.h"
 #include "usbd_cdc.h"
 #include "usbd_cdc_if.h"
+#include "usbd_composite.h"
+#include "usbd_msc.h"
+#include "usbd_storage_if.h"
 #include "user_assert.h"
 
 /* USER CODE BEGIN Includes */
@@ -69,10 +72,17 @@ void MX_USB_DEVICE_Init(void)
     /* USER CODE END USB_DEVICE_Init_PreTreatment */
 
     /* Init Device Library, add supported class and start the library. */
-    ASSERT(USBD_Init(&hUsbDeviceHS, &HS_Desc, DEVICE_HS) == USBD_OK);
-    ASSERT(USBD_RegisterClass(&hUsbDeviceHS, &USBD_CDC) == USBD_OK);
+    ASSERT(USBD_Init(&hUsbDeviceHS, &usbCmpsitFS_Desc, DEVICE_HS) == USBD_OK);
+    ASSERT(USBD_RegisterClassComposite(&hUsbDeviceHS, &USBD_CDC,
+                                       CLASS_TYPE_CDC, NULL) == USBD_OK);
+    hUsbDeviceHS.classId--;
     ASSERT(USBD_CDC_RegisterInterface(&hUsbDeviceHS,
                                       &USBD_Interface_fops_HS) == USBD_OK);
+    hUsbDeviceHS.classId++;
+    ASSERT(USBD_RegisterClassComposite(&hUsbDeviceHS, &USBD_MSC,
+                                       CLASS_TYPE_MSC, NULL) == USBD_OK);
+    ASSERT(USBD_MSC_RegisterStorage(&hUsbDeviceHS,
+                                    &USBD_Storage_Interface_fops_HS) == USBD_OK);
     ASSERT(USBD_Start(&hUsbDeviceHS) == USBD_OK);
 
     /* USER CODE BEGIN USB_DEVICE_Init_PostTreatment */

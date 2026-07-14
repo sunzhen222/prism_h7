@@ -19,8 +19,9 @@
 #include "software_version.h"
 #include "test_task.h"
 #include "touch_task.h"
-#include "usb_device.h"
+#include "usb_task.h"
 #include "user_fs.h"
+#include "user_msg.h"
 
 void Startup(void)
 {
@@ -40,10 +41,11 @@ void Startup(void)
     FlashInit();
     FsMount();
     PsramInit();
-    MX_USB_DEVICE_Init();
+    UserMsgInit();
 
     CreateCmdTask();
     UartStart();
     CreateTestTask();
     CreateTouchTask();
+    CreateUsbTask();
 }

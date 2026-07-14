@@ -30,6 +30,7 @@ set(CMSIS_DIR "${ST_LIBS_DIR}/CMSIS")
 set(USB_DEVICE_DIR "${SOURCE_DIR}/usb_device")
 set(CM_BACKTRACE_DIR "${SOURCE_DIR}/cm_backtrace")
 set(FATFS_DIR "${SOURCE_DIR}/fatfs")
+set(MSG_DIR "${SOURCE_DIR}/msg")
 set(CHECKSUM_DIR "${SOURCE_DIR}/components/checksum")
 
 file(GLOB CORE_FILES CONFIGURE_DEPENDS "${CORE_DIR}/*.c")
@@ -38,6 +39,7 @@ file(GLOB TASKS_FILES CONFIGURE_DEPENDS "${TASKS_DIR}/*.c")
 file(GLOB TEST_FILES CONFIGURE_DEPENDS "${TEST_DIR}/*.c")
 file(GLOB UTILS_FILES CONFIGURE_DEPENDS "${UTILS_DIR}/*.c")
 file(GLOB FATFS_FILES CONFIGURE_DEPENDS "${FATFS_DIR}/*.c")
+file(GLOB MSG_FILES CONFIGURE_DEPENDS "${MSG_DIR}/*.c")
 file(GLOB CHECKSUM_FILES CONFIGURE_DEPENDS "${CHECKSUM_DIR}/*.c")
 file(GLOB USB_APP_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/App/*.c")
 file(GLOB USB_TARGET_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/Target/*.c")
@@ -97,6 +99,11 @@ set(USB_LIBRARY_FILES
     ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Core/Src/usbd_ctlreq.c
     ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Core/Src/usbd_ioreq.c
     ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class/CDC/Src/usbd_cdc.c
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class/MSC/Src/usbd_msc.c
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class/MSC/Src/usbd_msc_bot.c
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class/MSC/Src/usbd_msc_data.c
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class/MSC/Src/usbd_msc_scsi.c
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class/usbd_composite.c
 )
 
 add_executable(${PROJECT_NAME}
@@ -106,6 +113,7 @@ add_executable(${PROJECT_NAME}
     ${TEST_FILES}
     ${UTILS_FILES}
     ${FATFS_FILES}
+    ${MSG_FILES}
     ${CHECKSUM_FILES}
     ${USB_APP_FILES}
     ${USB_TARGET_FILES}
@@ -130,12 +138,15 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${TEST_DIR}
     ${UTILS_DIR}
     ${FATFS_DIR}
+    ${MSG_DIR}
     ${CHECKSUM_DIR}
     ${CM_BACKTRACE_DIR}
     ${USB_DEVICE_DIR}/App
     ${USB_DEVICE_DIR}/Target
     ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Core/Inc
     ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class/CDC/Inc
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class/MSC/Inc
+    ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Class
     ${HAL_DRIVER_DIR}/Inc
     ${HAL_DRIVER_DIR}/Inc/Legacy
     ${CMSIS_DIR}/Device/ST/STM32H7xx/Include

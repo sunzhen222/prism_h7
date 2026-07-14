@@ -32,6 +32,7 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
+#define USB_REQUIRED_CLOCK_HZ 48000000U
 /* Private macro -------------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
@@ -66,6 +67,7 @@ USBD_StatusTypeDef USBD_Get_USB_Status(HAL_StatusTypeDef hal_status);
 void HAL_PCD_MspInit(PCD_HandleTypeDef* pcdHandle)
 {
     RCC_PeriphCLKInitTypeDef PeriphClkInitStruct = {0};
+    PLL3_ClocksTypeDef pll3Clocks = {0};
     if (pcdHandle->Instance == USB_OTG_HS) {
         /* USER CODE BEGIN USB_OTG_HS_MspInit 0 */
 
@@ -75,15 +77,17 @@ void HAL_PCD_MspInit(PCD_HandleTypeDef* pcdHandle)
         */
         PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_USB;
         PeriphClkInitStruct.PLL3.PLL3M = 1;
-        PeriphClkInitStruct.PLL3.PLL3N = 25;
+        PeriphClkInitStruct.PLL3.PLL3N = 24;
         PeriphClkInitStruct.PLL3.PLL3P = 2;
-        PeriphClkInitStruct.PLL3.PLL3Q = 2;
+        PeriphClkInitStruct.PLL3.PLL3Q = 4;
         PeriphClkInitStruct.PLL3.PLL3R = 2;
         PeriphClkInitStruct.PLL3.PLL3RGE = RCC_PLL3VCIRANGE_3;
         PeriphClkInitStruct.PLL3.PLL3VCOSEL = RCC_PLL3VCOWIDE;
         PeriphClkInitStruct.PLL3.PLL3FRACN = 0;
         PeriphClkInitStruct.UsbClockSelection = RCC_USBCLKSOURCE_PLL3;
         ASSERT(HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) == HAL_OK);
+        HAL_RCCEx_GetPLL3ClockFreq(&pll3Clocks);
+        ASSERT(pll3Clocks.PLL3_Q_Frequency == USB_REQUIRED_CLOCK_HZ);
 
         /** Enable USB Voltage detector
         */
@@ -331,9 +335,11 @@ USBD_StatusTypeDef USBD_LL_Init(USBD_HandleTypeDef *pdev)
         HAL_PCD_RegisterIsoInIncpltCallback(&hpcd_USB_OTG_HS, PCD_ISOINIncompleteCallback);
 #endif /* USE_HAL_PCD_REGISTER_CALLBACKS */
         /* USER CODE BEGIN TxRx_HS_Configuration */
-        HAL_PCDEx_SetRxFiFo(&hpcd_USB_OTG_HS, 0x200);
-        HAL_PCDEx_SetTxFiFo(&hpcd_USB_OTG_HS, 0, 0x80);
-        HAL_PCDEx_SetTxFiFo(&hpcd_USB_OTG_HS, 1, 0x174);
+        HAL_PCDEx_SetRxFiFo(&hpcd_USB_OTG_HS, 0x80);
+        HAL_PCDEx_SetTxFiFo(&hpcd_USB_OTG_HS, 0, 0x40);
+        HAL_PCDEx_SetTxFiFo(&hpcd_USB_OTG_HS, 1, 0x40);
+        HAL_PCDEx_SetTxFiFo(&hpcd_USB_OTG_HS, 2, 0x40);
+        HAL_PCDEx_SetTxFiFo(&hpcd_USB_OTG_HS, 3, 0x40);
         /* USER CODE END TxRx_HS_Configuration */
     }
     return USBD_OK;
@@ -590,9 +596,12 @@ USBD_StatusTypeDef USBD_LL_SetTestMode(USBD_HandleTypeDef *pdev, uint8_t testmod
   */
 void *USBD_static_malloc(uint32_t size)
 {
-    UNUSED(size);
-    static uint32_t mem[(sizeof(USBD_CDC_HandleTypeDef) / 4) + 1]; /* On 32-bit boundary */
-    return mem;
+    static uint32_t cdcMemory[(sizeof(USBD_CDC_HandleTypeDef) / 4U) + 1U];
+
+    if (size <= sizeof(cdcMemory)) {
+        return cdcMemory;
+    }
+    return NULL;
 }
 
 /**
