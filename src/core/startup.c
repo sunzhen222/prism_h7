@@ -4,6 +4,7 @@
 #include "drv_dcmi.h"
 #include "drv_dfsdm.h"
 #include "drv_fmc.h"
+#include "drv_flash.h"
 #include "drv_gpio.h"
 #include "drv_i2c.h"
 #include "drv_i2s.h"
@@ -24,6 +25,7 @@ void Startup(void)
     LcdInit();
     I2cInit();
     I2sInit();
+    FlashInit();
     PsramInit();
     MX_USB_DEVICE_Init();
 

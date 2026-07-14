@@ -6,6 +6,8 @@
 OSPI_HandleTypeDef hospi1;
 OSPI_HandleTypeDef hospi2;
 
+static void QspiManagerConfig(void);
+
 void HAL_OSPI_MspInit(OSPI_HandleTypeDef *ospi)
 {
     GPIO_InitTypeDef gpioInit = {0};
@@ -70,8 +72,6 @@ void HAL_OSPI_MspInit(OSPI_HandleTypeDef *ospi)
 bool QspiInit(OSPI_HandleTypeDef *ospi, OCTOSPI_TypeDef *instance,
               const OSPI_InitTypeDef *config)
 {
-    OSPIM_CfgTypeDef ospiManagerConfig = {0};
-
     if ((ospi == NULL) || (config == NULL) ||
             ((instance != OCTOSPI1) && (instance != OCTOSPI2))) {
         return false;
@@ -83,16 +83,37 @@ bool QspiInit(OSPI_HandleTypeDef *ospi, OCTOSPI_TypeDef *instance,
         return false;
     }
 
-    if (instance == OCTOSPI1) {
-        ospiManagerConfig.ClkPort = 1;
-        ospiManagerConfig.NCSPort = 1;
-        ospiManagerConfig.IOLowPort = HAL_OSPIM_IOPORT_1_LOW;
-    } else {
-        ospiManagerConfig.ClkPort = 2;
-        ospiManagerConfig.NCSPort = 2;
-        ospiManagerConfig.IOLowPort = HAL_OSPIM_IOPORT_2_LOW;
-    }
+    QspiManagerConfig();
+    return true;
+}
 
-    return HAL_OSPIM_Config(ospi, &ospiManagerConfig,
-                            HAL_OSPI_TIMEOUT_DEFAULT_VALUE) == HAL_OK;
+static void QspiManagerConfig(void)
+{
+    const bool ospi1Enabled = (OCTOSPI1->CR & OCTOSPI_CR_EN) != 0U;
+    const bool ospi2Enabled = (OCTOSPI2->CR & OCTOSPI_CR_EN) != 0U;
+
+    CLEAR_BIT(OCTOSPI1->CR, OCTOSPI_CR_EN);
+    CLEAR_BIT(OCTOSPI2->CR, OCTOSPI_CR_EN);
+
+    /* The board uses two independent, non-multiplexed quad ports. Avoid
+       HAL_OSPIM_Config(): it treats equal unused DQS/IOHigh ports as a
+       conflict and disables the routing of the previously initialized OSPI. */
+    MODIFY_REG(OCTOSPIM->CR,
+               OCTOSPIM_CR_MUXEN | OCTOSPIM_CR_REQ2ACK_TIME, 0U);
+    OCTOSPIM->PCR[0] = OCTOSPIM_PCR_CLKEN |
+                       OCTOSPIM_PCR_NCSEN |
+                       OCTOSPIM_PCR_IOLEN;
+    OCTOSPIM->PCR[1] = OCTOSPIM_PCR_CLKEN |
+                       OCTOSPIM_PCR_CLKSRC |
+                       OCTOSPIM_PCR_NCSEN |
+                       OCTOSPIM_PCR_NCSSRC |
+                       OCTOSPIM_PCR_IOLEN |
+                       OCTOSPIM_PCR_IOLSRC_1;
+
+    if (ospi1Enabled) {
+        SET_BIT(OCTOSPI1->CR, OCTOSPI_CR_EN);
+    }
+    if (ospi2Enabled) {
+        SET_BIT(OCTOSPI2->CR, OCTOSPI_CR_EN);
+    }
 }
