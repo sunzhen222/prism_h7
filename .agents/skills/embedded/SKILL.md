@@ -1,0 +1,128 @@
+---
+name: embedded
+description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中执行 STM32H723 固件编译、OTA 打包、J-Link 烧录、代码格式化、HAL 外设驱动开发、FreeRTOS/CMSIS-RTOS V2 任务开发、USB CDC 与串口测试命令开发，以及结合 CubeMX 配置、网表和芯片手册核对硬件信息。
+---
+
+# 嵌入式开发技能 - prism_h7
+
+## 项目概述
+
+- 目标芯片：STM32H723ZGTx（Cortex-M7，硬件双精度 FPU），具体料号为 STM32H723ZGT6。
+- 构建系统：CMake + Ninja，工具链为 `arm-none-eabi-gcc`。
+- RTOS：FreeRTOS Kernel，使用 CMSIS-RTOS V2 API。
+- USB：USB Device CDC，配置为 USB OTG HS 控制器的 FS PHY 模式。
+- 固件升级：构建后将 `prism_h7.bin` 通过 AES 打包为 `update.bin`。
+- 配置来源：`cube.ioc` 由 STM32CubeMX 维护；实际编译源文件和选项以根目录 `CMakeLists.txt` 为准。
+
+## 编译、打包与烧录
+
+始终在工程根目录执行命令。
+
+| 操作 | 命令 |
+|------|------|
+| 增量编译 | `.\build.bat` |
+| 清除后重新编译 | `.\build.bat rebuild` |
+| 编译并复制 OTA 包到匹配磁盘 | `.\build.bat copy` |
+| 编译并通过 J-Link 烧录 | `.\build.bat flash` |
+| 清除、编译并烧录 | `.\build.bat rebuild flash` |
+| 仅格式化源码 | `.\astyle.bat` |
+
+`build.bat` 会组合识别 `rebuild`、`copy` 和 `flash` 参数。它使用工程根目录的 `build/` 作为输出目录，依次执行 CMake 配置、Ninja 构建、OTA 打包，以及可选复制或烧录。
+
+- `copy` 按容量 `768000` 到 `819200` 字节扫描可移动盘或本地盘，并复制为目标盘根目录的 `update.bin`。
+- `flash` 调用 `JLink -CommanderScript "../program.jlink"`，烧录 `build/prism_h7.hex`。
+- `simulator` 参数虽然会被脚本识别，但本项目未配置模拟器，调用后会明确失败；不要把它当作可用构建方式。
+- `tools/ota_file_maker/key.json` 是 OTA 打包输入，不要随意改动或泄露其内容。
+
+构建依赖包括 CMake、Ninja、Arm GNU Toolchain；烧录还要求 `JLink` 可从 `PATH` 调用。
+
+## 编译输出
+
+构建成功后，`build/` 中的主要产物为：
+
+| 文件 | 说明 |
+|------|------|
+| `prism_h7.elf` | 含调试信息的 ELF 固件 |
+| `prism_h7.bin` | 裸二进制固件 |
+| `prism_h7.hex` | J-Link 使用的 Intel HEX 固件 |
+| `prism_h7.map` | 链接映射和内存分布 |
+| `update.bin` | AES 打包后的 OTA 文件 |
+| `compile_commands.json` | 编译数据库 |
+
+排查链接或容量问题时，结合 `prism_h7.map`、构建输出中的 `size`/memory usage，以及 `src/STM32H723ZGTx_FLASH.ld` 检查。当前链接脚本定义 1024 KiB Flash、128 KiB DTCM、128 KiB AXI RAM、32 KiB D2 RAM、16 KiB D3 RAM和 64 KiB ITCM。
+
+## 目录结构
+
+```text
+src/
+  core/          主函数、启动流程、中断、HAL 配置和系统文件
+  driver/        DCMI、DFSDM、FMC、GPIO、I2C、I2S、LCD、QSPI、Touch、UART 等驱动
+  tasks/         CMSIS-RTOS V2 任务：启动、命令、测试和触摸任务
+  test/          可注册的串口测试命令框架
+  utils/         内存、断言、延时、环形缓冲区等工具
+  FreeRTOS/      FreeRTOS Kernel、CMSIS-RTOS V2 封装和扩展
+  usb_device/    USB Device CDC 应用、Target 适配层及 ST USB Device Library
+  st_libs/       STM32H7 HAL 和 CMSIS
+cmake/           Arm GCC 工具链配置
+hardware/        当前硬件网表和芯片数据手册
+tools/           AStyle 与 OTA 打包工具
+build/           CMake/Ninja 构建产物
+```
+
+## 硬件信息来源
+
+- 优先使用 `hardware/prism_h7_Netlist_V1.0.tel` 核对板级网络、引脚和器件连接。
+- 使用 `hardware/stm32h723vg.pdf` 查询 STM32H723 系列的电气、封装、复用功能和时序信息。
+- 使用 `cube.ioc` 核对当前 MCU 型号、引脚复用、时钟树和 CubeMX 外设配置；当前配置包含 DCMI、DFSDM1、FMC、I2C2、I2C4、I2S2、OCTOSPI1/2、UART4、USART1 和 USB Device CDC。
+- 涉及硬件行为时，交叉核对网表、`cube.ioc` 与实际驱动代码；发现三者不一致时明确指出，不凭文件名或历史结论猜测。
+
+## 代码格式化
+
+运行 `.\astyle.bat` 格式化 `src/` 下的 C/H 文件。脚本使用 AStyle 的 `-A3` Allman/BSD 风格，并递归处理源码。
+
+- 修改后只格式化任务涉及的代码；检查格式化结果，避免第三方库或自动生成代码产生大面积无关改动。
+- 保持现有命名和局部代码风格，不自行引入另一套格式规则。
+
+## 驱动开发约定
+
+- 将板级驱动放在 `src/driver/`，文件名沿用 `drv_<外设>.c/.h`。
+- 沿用现有公开初始化接口的 CamelCase 形式，例如 `UartInit()`、`GpioInit()`、`LcdInit()`；不要机械改成参考工程的其他命名风格。
+- 在 `src/core/startup.c` 的 `Startup()` 中按硬件依赖顺序初始化驱动、USB 和任务。
+- 对外接口放在头文件中，模块内部函数和状态使用 `static`。
+- 动态内存优先使用 `SRAM_MALLOC`、`SRAM_FREE` 和 `SRAM_REALLOC`；跟踪分配函数在内部用 `ASSERT` 保证分配成功，因此调用处通常不重复检查 NULL。
+- 新增 HAL 模块源文件时同步加入 `CMakeLists.txt` 的 `HAL_DRIVER_FILES`；普通 `src/driver/*.c` 会由 `CONFIGURE_DEPENDS` 自动收集。
+
+## FreeRTOS 任务约定
+
+- 将任务放在 `src/tasks/`，沿用 `<功能>_task.c/.h` 文件名。
+- 使用 CMSIS-RTOS V2 创建线程、消息队列和信号量，例如 `osThreadNew`、`osMessageQueueNew`、`osSemaphoreNew`。
+- 沿用 `CreateXxxTask()` 公开创建函数、`static void XxxTask(void *argument)` 任务入口和 `g_xxxTaskId` 句柄命名。
+- 创建 RTOS 对象后使用 `ASSERT` 检查句柄。
+- 在无限循环中使用阻塞式 RTOS 等待，避免无延时忙循环；中断回调只做轻量处理并通过队列或信号量通知任务。
+- 在 `Startup()` 中创建新任务，并核对任务优先级和栈大小对系统的影响。
+
+## test_cmd 命令通道
+
+- 命令从 USART1 中断回调 `HAL_UART_RxCpltCallback()` 逐字节送入 `TestCmdRcvByte()`。
+- 帧以 `#` 开始，以换行或下一个 `#` 结束；同一帧字节间隔超过 200 ms 时丢弃未完成帧。
+- `CmdTask` 去掉开头的 `#` 后调用 `CompareAndRunTestCmd()`；未知命令会打印提示。
+- 无冒号命令使用完整字符串精确匹配；带冒号命令使用包含冒号的前缀匹配，并按空格或制表符拆分参数。
+- 参数上限为 16 个，命令/参数缓冲区为 256 字节。
+- 使用 `RegisterTestCmd(const char *cmdString, TestCmdFunc_t func)` 注册模块命令，回调签名为 `static void XxxFunc(int argc, char *argv[])`。
+- 无参数示例：注册 `"status"`，发送 `#status\n`。有参数示例：注册 `"i2c:"`，发送 `#i2c: 2 scan\n`。
+- 内置命令包括 `help`、`test`、`all task info`、`heap info`、`get tick` 和 `reboot`。
+
+## CMake 注意事项
+
+- 普通的 `core/`、`driver/`、`tasks/`、`test/`、`utils/`、USB App/Target 源文件由 CMake glob 自动收集；新增目录、HAL 文件或 FreeRTOS 文件仍需显式更新 `CMakeLists.txt`。
+- `src/utils/user_fs.c` 当前被明确排除，因为依赖的 FatFs、MD5 和块设备模块尚未移入本项目；不要在依赖未补齐时启用它。
+- `CMakePresets.json` 的 preset 输出位于 `build/<Preset>`，而 `build.bat` 直接使用 `build/`。描述或排查产物时先确认使用的是哪种构建入口。
+- 修改芯片型号、浮点 ABI、启动文件或内存布局时，同时核对工具链文件、编译定义、启动汇编、链接脚本、J-Link 配置和 `cube.ioc`，避免配置互相矛盾。
+
+## 常见问题
+
+- CMake 缓存或生成文件异常：运行 `.\build.bat rebuild`。
+- `copy` 未复制：确认目标盘已挂载且容量落在脚本指定区间；脚本找不到匹配盘时只警告并跳过复制。
+- J-Link 烧录失败：确认设备为 STM32H723ZG、SWD 连接正常、`JLink` 在 `PATH` 中，且 `build/prism_h7.hex` 已生成。
+- 新源码未参与编译：先确认文件位于被 glob 的目录；若为 HAL、FreeRTOS、新目录或特殊模块，显式更新 `CMakeLists.txt` 后重新配置。
+- RAM 或任务栈不足：结合 `prism_h7.map`、FreeRTOS heap 统计以及各任务 `stack_size` 定位，不要仅凭总 RAM 数值判断。
