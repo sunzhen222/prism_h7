@@ -1,9 +1,85 @@
 #include "drv_sys.h"
 
 #include "drv_flash.h"
+#include "drv_adc.h"
 #include "drv_psram.h"
+#include "hardware_version.h"
 #include "main.h"
+#include "software_version.h"
 #include "user_assert.h"
+
+#include <stdio.h>
+
+static void PrintLastResetReason(void)
+{
+    uint32_t rsr = RCC->RSR;
+    bool hasReason = false;
+
+    printf("reset rsr:0x%08lX\n", (unsigned long)rsr);
+    printf("last reset reason:");
+
+    if ((rsr & RCC_RSR_LPWRRSTF) != 0U) {
+        printf(" LPWR");
+        hasReason = true;
+    }
+    if ((rsr & RCC_RSR_WWDG1RSTF) != 0U) {
+        printf(" WWDG");
+        hasReason = true;
+    }
+    if ((rsr & RCC_RSR_IWDG1RSTF) != 0U) {
+        printf(" IWDG");
+        hasReason = true;
+    }
+    if ((rsr & RCC_RSR_SFTRSTF) != 0U) {
+        printf(" SOFT");
+        hasReason = true;
+    }
+    if ((rsr & RCC_RSR_PORRSTF) != 0U) {
+        printf(" POR");
+        hasReason = true;
+    }
+    if ((rsr & RCC_RSR_PINRSTF) != 0U) {
+        printf(" PIN");
+        hasReason = true;
+    }
+    if ((rsr & RCC_RSR_BORRSTF) != 0U) {
+        printf(" BOR");
+        hasReason = true;
+    }
+    if (!hasReason) {
+        printf(" unknown");
+    }
+    printf("\n");
+}
+
+void PrintSystemInfo(void)
+{
+    int32_t temperatureCx10;
+
+    printf("prism_h7\n");
+    printf("compiler:");
+#ifdef __ARMCC_VERSION
+    printf("ARMCC\n");
+#elif defined(__ICCARM__)
+    printf("ICCARM\n");
+#elif defined(__GNUC__)
+    printf("GNUC\n");
+#else
+    printf("unknown\n");
+#endif
+    printf("sys clock:%luHz\n", (unsigned long)HAL_RCC_GetSysClockFreq());
+    printf("hclk:%luHz\n", (unsigned long)HAL_RCC_GetHCLKFreq());
+    printf("pclk1:%luHz\n", (unsigned long)HAL_RCC_GetPCLK1Freq());
+    printf("pclk2:%luHz\n", (unsigned long)HAL_RCC_GetPCLK2Freq());
+    printf("build time:%s\n", GetBuildTime());
+    printf("software version=%s\n", GetSoftwareVersionString());
+    printf("hardware version=%s\n", GetHardwareVersionString());
+    temperatureCx10 = GetMcuTemperatureCx10();
+    printf("mcu temperature=%ld.%ldC\n", (long)(temperatureCx10 / 10),
+           (long)(temperatureCx10 >= 0 ? temperatureCx10 % 10 :
+                  -(temperatureCx10 % 10)));
+    PrintLastResetReason();
+}
 
 void HAL_MspInit(void)
 {

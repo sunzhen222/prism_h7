@@ -3,5 +3,6 @@
 
 void MpuConfig(void);
 void SystemClockConfig(void);
+void PrintSystemInfo(void);
 
 #endif

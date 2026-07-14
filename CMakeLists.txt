@@ -57,6 +57,8 @@ set(HAL_DRIVER_FILES
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_pwr_ex.c
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_cortex.c
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_adc.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_adc_ex.c
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_i2c.c
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_i2c_ex.c
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_exti.c

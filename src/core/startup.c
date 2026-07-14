@@ -1,6 +1,7 @@
 #include "startup.h"
 
 #include "cmd_task.h"
+#include "drv_adc.h"
 #include "drv_dcmi.h"
 #include "drv_dfsdm.h"
 #include "drv_fmc.h"
@@ -11,6 +12,7 @@
 #include "drv_lcd.h"
 #include "drv_psram.h"
 #include "drv_rng.h"
+#include "drv_sys.h"
 #include "drv_uart.h"
 #include "test_task.h"
 #include "touch_task.h"
@@ -20,6 +22,8 @@ void Startup(void)
 {
     UartInit();
     GpioInit();
+    AdcInit();
+    PrintSystemInfo();
     DcmiInit();
     DfsdmInit();
     FmcInit();
