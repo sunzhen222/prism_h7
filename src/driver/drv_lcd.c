@@ -254,7 +254,8 @@ static void LcdConfig(void)
     LcdWriteParameter(0x82U);
 
     LcdWriteCommand(0x36U);
-    LcdWriteParameter(0x40U);
+    /* Keep the current scan direction and let the LCD controller convert RGB565 to BGR565. */
+    LcdWriteParameter(0x48U);
 
     LcdWriteCommand(0xB4U);
     LcdWriteParameter(0x02U);
