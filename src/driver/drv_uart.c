@@ -1,10 +1,14 @@
 #include "drv_uart.h"
 
+#include "cmd_task.h"
 #include "main.h"
 #include "user_assert.h"
+#include "user_utils.h"
 
 UART_HandleTypeDef huart1;
 UART_HandleTypeDef huart4;
+
+static uint8_t g_uart1RxByte;
 
 static void Usart1Init(void);
 static void Uart4Init(void);
@@ -43,6 +47,9 @@ void HAL_UART_MspInit(UART_HandleTypeDef *uart)
         gpioInit.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
         gpioInit.Alternate = GPIO_AF4_USART1;
         HAL_GPIO_Init(GPIOB, &gpioInit);
+
+        HAL_NVIC_SetPriority(USART1_IRQn, 5, 0);
+        HAL_NVIC_EnableIRQ(USART1_IRQn);
     }
 }
 
@@ -50,6 +57,11 @@ void UartInit(void)
 {
     Usart1Init();
     Uart4Init();
+}
+
+void UartStart(void)
+{
+    ASSERT(HAL_UART_Receive_IT(&huart1, &g_uart1RxByte, 1) == HAL_OK);
 }
 
 static void Usart1Init(void)
@@ -92,6 +104,23 @@ static void Uart4Init(void)
     ASSERT(HAL_UARTEx_SetRxFifoThreshold(&huart4,
                                          UART_RXFIFO_THRESHOLD_1_8) == HAL_OK);
     ASSERT(HAL_UARTEx_DisableFifoMode(&huart4) == HAL_OK);
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *uart)
+{
+    if (uart->Instance == USART1) {
+        uint8_t receivedByte = g_uart1RxByte;
+
+        (void)HAL_UART_Receive_IT(uart, &g_uart1RxByte, 1);
+        TestCmdRcvByte(receivedByte);
+    }
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *uart)
+{
+    if (uart->Instance == USART1) {
+        (void)HAL_UART_Receive_IT(uart, &g_uart1RxByte, 1);
+    }
 }
 
 

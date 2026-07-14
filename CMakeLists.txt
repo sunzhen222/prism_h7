@@ -20,6 +20,7 @@ set(SOURCE_DIR "${CMAKE_SOURCE_DIR}/src")
 set(CORE_DIR "${SOURCE_DIR}/core")
 set(DRIVER_DIR "${SOURCE_DIR}/driver")
 set(TASKS_DIR "${SOURCE_DIR}/tasks")
+set(TEST_DIR "${SOURCE_DIR}/test")
 set(UTILS_DIR "${SOURCE_DIR}/utils")
 set(FREERTOS_DIR "${SOURCE_DIR}/FreeRTOS")
 set(FREERTOS_SOURCE_DIR "${FREERTOS_DIR}/Source")
@@ -31,6 +32,7 @@ set(USB_DEVICE_DIR "${SOURCE_DIR}/usb_device")
 file(GLOB CORE_FILES CONFIGURE_DEPENDS "${CORE_DIR}/*.c")
 file(GLOB DRIVER_FILES CONFIGURE_DEPENDS "${DRIVER_DIR}/*.c")
 file(GLOB TASKS_FILES CONFIGURE_DEPENDS "${TASKS_DIR}/*.c")
+file(GLOB TEST_FILES CONFIGURE_DEPENDS "${TEST_DIR}/*.c")
 file(GLOB UTILS_FILES CONFIGURE_DEPENDS "${UTILS_DIR}/*.c")
 # user_fs requires the FatFs, MD5 and block-device modules used by
 # cipher_node_touch. They are not part of prism_h7 yet.
@@ -95,6 +97,7 @@ add_executable(${PROJECT_NAME}
     ${CORE_FILES}
     ${DRIVER_FILES}
     ${TASKS_FILES}
+    ${TEST_FILES}
     ${UTILS_FILES}
     ${USB_APP_FILES}
     ${USB_TARGET_FILES}
@@ -114,6 +117,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${CORE_DIR}
     ${DRIVER_DIR}
     ${TASKS_DIR}
+    ${TEST_DIR}
     ${UTILS_DIR}
     ${USB_DEVICE_DIR}/App
     ${USB_DEVICE_DIR}/Target

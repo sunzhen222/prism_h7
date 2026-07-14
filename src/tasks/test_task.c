@@ -24,13 +24,10 @@ void CreateTestTask(void)
 
 static void TestTask(void *argument)
 {
-    uint32_t count = 0;
-
     (void)argument;
 
     for (;;) {
         osDelay(1000);
         HAL_GPIO_TogglePin(GPIOF, GPIO_PIN_6);
-        printf("test count %lu\n", (unsigned long)count++);
     }
 }

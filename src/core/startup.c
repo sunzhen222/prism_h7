@@ -1,5 +1,6 @@
 #include "startup.h"
 
+#include "cmd_task.h"
 #include "drv_dcmi.h"
 #include "drv_dfsdm.h"
 #include "drv_fmc.h"
@@ -26,6 +27,8 @@ void Startup(void)
     QspiInit();
     MX_USB_DEVICE_Init();
 
+    CreateCmdTask();
+    UartStart();
     CreateTestTask();
     CreateTouchTask();
 }
