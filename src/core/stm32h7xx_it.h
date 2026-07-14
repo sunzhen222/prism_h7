@@ -56,6 +56,7 @@ void USART1_IRQHandler(void);
 void EXTI15_10_IRQHandler(void);
 void TIM2_IRQHandler(void);
 void OTG_HS_IRQHandler(void);
+void MDMA_IRQHandler(void);
 /* USER CODE BEGIN EFP */
 
 /* USER CODE END EFP */

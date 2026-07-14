@@ -24,14 +24,23 @@
 
 #define LCD_PWM_FREQUENCY_HZ 1000U
 #define LCD_PWM_PERIOD        1000U
+#define LCD_DMA_BUFFER_LENGTH 128U
 
 static TIM_HandleTypeDef g_lcdBacklightTimer;
+static MDMA_HandleTypeDef g_lcdDma;
 static bool g_lcdBacklightInitialized;
 static bool g_lcdIsOpen;
 static uint32_t g_lcdBrightness;
+static LcdDrawCompleteCallback_t g_lcdDrawCompleteCallback;
+static void *g_lcdDrawCompleteArgument;
 
 static void LcdBacklightInit(void);
 static void LcdSetBacklightDuty(uint32_t brightness);
+static void LcdDmaInit(void);
+static void LcdDmaComplete(MDMA_HandleTypeDef *dma);
+static void LcdDmaError(MDMA_HandleTypeDef *dma);
+static void LcdDmaFinish(void);
+static void LcdCleanDCache(const void *address, uint32_t size);
 static void LcdWriteCommand(uint8_t command);
 static void LcdWriteParameter(uint8_t parameter);
 static void LcdSetAddress(uint16_t startX, uint16_t startY, uint16_t endX,
@@ -58,6 +67,7 @@ void LcdInit(void)
     HAL_GPIO_Init(LCD_RESET_GPIO, &GPIO_InitStruct);
 
     LcdBacklightInit();
+    LcdDmaInit();
     LcdOpen();
     LcdClear(0);
     SetLcdBackLight(100);
@@ -142,6 +152,45 @@ void LcdDraw(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY,
     }
 }
 
+bool LcdDrawDma(uint16_t startX, uint16_t startY, uint16_t endX,
+                uint16_t endY, const void *map,
+                LcdDrawCompleteCallback_t completeCallback, void *argument)
+{
+    uint32_t rowByteCount;
+    uint32_t rowCount;
+    uint32_t transferSize;
+
+    if (!g_lcdIsOpen || (map == NULL) || (completeCallback == NULL)
+            || (startX > endX) || (startY > endY)
+            || (endX >= LCD_DISPLAY_WIDTH) || (endY >= LCD_DISPLAY_HEIGHT)
+            || (HAL_MDMA_GetState(&g_lcdDma) != HAL_MDMA_STATE_READY)) {
+        return false;
+    }
+
+    rowByteCount = ((uint32_t)endX - startX + 1U) * sizeof(uint16_t);
+    rowCount = (uint32_t)endY - startY + 1U;
+    transferSize = rowByteCount * rowCount;
+    LcdCleanDCache(map, transferSize);
+
+    g_lcdDrawCompleteCallback = completeCallback;
+    g_lcdDrawCompleteArgument = argument;
+    LcdSetAddress(startX, startY, endX, endY);
+
+    if (HAL_MDMA_Start_IT(&g_lcdDma, (uint32_t)map, LCD_FMC_DATA_ADDRESS,
+                          rowByteCount, rowCount) != HAL_OK) {
+        g_lcdDrawCompleteCallback = NULL;
+        g_lcdDrawCompleteArgument = NULL;
+        return false;
+    }
+
+    return true;
+}
+
+void LcdDmaIrqHandler(void)
+{
+    HAL_MDMA_IRQHandler(&g_lcdDma);
+}
+
 void LcdClear(uint16_t color)
 {
     uint32_t pixelCount;
@@ -213,6 +262,74 @@ static void LcdSetBacklightDuty(uint32_t brightness)
 
     pulse = (brightness * LCD_PWM_PERIOD) / 100U;
     __HAL_TIM_SET_COMPARE(&g_lcdBacklightTimer, TIM_CHANNEL_1, pulse);
+}
+
+static void LcdDmaInit(void)
+{
+    __HAL_RCC_MDMA_CLK_ENABLE();
+
+    g_lcdDma.Instance = MDMA_Channel0;
+    g_lcdDma.Init.Request = MDMA_REQUEST_SW;
+    g_lcdDma.Init.TransferTriggerMode = MDMA_FULL_TRANSFER;
+    g_lcdDma.Init.Priority = MDMA_PRIORITY_HIGH;
+    g_lcdDma.Init.Endianness = MDMA_LITTLE_ENDIANNESS_PRESERVE;
+    g_lcdDma.Init.SourceInc = MDMA_SRC_INC_HALFWORD;
+    g_lcdDma.Init.DestinationInc = MDMA_DEST_INC_DISABLE;
+    g_lcdDma.Init.SourceDataSize = MDMA_SRC_DATASIZE_HALFWORD;
+    g_lcdDma.Init.DestDataSize = MDMA_DEST_DATASIZE_HALFWORD;
+    g_lcdDma.Init.DataAlignment = MDMA_DATAALIGN_RIGHT;
+    g_lcdDma.Init.BufferTransferLength = LCD_DMA_BUFFER_LENGTH;
+    g_lcdDma.Init.SourceBurst = MDMA_SOURCE_BURST_16BEATS;
+    g_lcdDma.Init.DestBurst = MDMA_DEST_BURST_SINGLE;
+    g_lcdDma.Init.SourceBlockAddressOffset = 0;
+    g_lcdDma.Init.DestBlockAddressOffset = 0;
+    ASSERT(HAL_MDMA_Init(&g_lcdDma) == HAL_OK);
+
+    g_lcdDma.XferCpltCallback = LcdDmaComplete;
+    g_lcdDma.XferErrorCallback = LcdDmaError;
+
+    HAL_NVIC_SetPriority(MDMA_IRQn, 5U, 0U);
+    HAL_NVIC_EnableIRQ(MDMA_IRQn);
+}
+
+static void LcdDmaComplete(MDMA_HandleTypeDef *dma)
+{
+    (void)dma;
+    LcdDmaFinish();
+}
+
+static void LcdDmaError(MDMA_HandleTypeDef *dma)
+{
+    (void)dma;
+    LcdDmaFinish();
+}
+
+static void LcdDmaFinish(void)
+{
+    LcdDrawCompleteCallback_t completeCallback =
+        g_lcdDrawCompleteCallback;
+    void *argument = g_lcdDrawCompleteArgument;
+
+    g_lcdDrawCompleteCallback = NULL;
+    g_lcdDrawCompleteArgument = NULL;
+    if (completeCallback != NULL) {
+        completeCallback(argument);
+    }
+}
+
+static void LcdCleanDCache(const void *address, uint32_t size)
+{
+    uintptr_t startAddress;
+    uintptr_t endAddress;
+
+    if ((SCB->CCR & SCB_CCR_DC_Msk) == 0U) {
+        return;
+    }
+
+    startAddress = (uintptr_t)address & ~(uintptr_t)31U;
+    endAddress = ((uintptr_t)address + size + 31U) & ~(uintptr_t)31U;
+    SCB_CleanDCache_by_Addr((uint32_t *)startAddress,
+                            (int32_t)(endAddress - startAddress));
 }
 
 static void LcdWriteCommand(uint8_t command)

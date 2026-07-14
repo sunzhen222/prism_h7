@@ -23,6 +23,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "drv_uart.h"
+#include "drv_lcd.h"
 #include "usb_task.h"
 /* USER CODE END Includes */
 
@@ -143,6 +144,11 @@ void OTG_HS_IRQHandler(void)
     /* USER CODE BEGIN OTG_HS_IRQn 1 */
 
     /* USER CODE END OTG_HS_IRQn 1 */
+}
+
+void MDMA_IRQHandler(void)
+{
+    LcdDmaIrqHandler();
 }
 
 /* USER CODE BEGIN 1 */

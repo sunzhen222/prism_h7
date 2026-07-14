@@ -7,6 +7,8 @@
 #define LCD_DISPLAY_WIDTH  320U
 #define LCD_DISPLAY_HEIGHT 480U
 
+typedef void (*LcdDrawCompleteCallback_t)(void *argument);
+
 void LcdInit(void);
 void LcdOpen(void);
 void LcdClose(void);
@@ -20,6 +22,15 @@ void LcdReset(void);
  */
 void LcdDraw(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY,
              const void *map);
+
+/*
+ * Starts an asynchronous MDMA transfer to the LCD data register. The map must
+ * remain valid until completeCallback is called from the MDMA interrupt.
+ */
+bool LcdDrawDma(uint16_t startX, uint16_t startY, uint16_t endX,
+                uint16_t endY, const void *map,
+                LcdDrawCompleteCallback_t completeCallback, void *argument);
+void LcdDmaIrqHandler(void);
 
 /* The low 16 bits of color contain an RGB565 value. */
 void LcdClear(uint16_t color);
