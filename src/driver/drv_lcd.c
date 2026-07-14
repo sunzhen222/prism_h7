@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "cmsis_os2.h"
+#include "drv_psram.h"
 #include "main.h"
 #include "test_cmd.h"
 #include "user_assert.h"
@@ -33,6 +34,16 @@
 #define LCD_TEST_COLOR_COUNT  10U
 #define LCD_TEST_CHUNK_ROWS   16U
 #define LCD_TEST_CHUNK_PIXELS (LCD_DISPLAY_WIDTH * LCD_TEST_CHUNK_ROWS)
+#define LCD_TEST_FRAME_PIXELS (LCD_DISPLAY_WIDTH * LCD_DISPLAY_HEIGHT)
+#define LCD_TEST_FRAME_BYTES  (LCD_TEST_FRAME_PIXELS * sizeof(uint16_t))
+#define LCD_TEST_PSRAM_BUFFER_ADDRESS \
+    (PSRAM_BASE_ADDRESS + PSRAM_SIZE_BYTES - LCD_TEST_FRAME_BYTES)
+
+_Static_assert((LCD_TEST_PSRAM_BUFFER_ADDRESS % 32U) == 0U,
+               "lcd test psram buffer must be cache-line aligned");
+_Static_assert(LCD_TEST_PSRAM_BUFFER_ADDRESS >=
+               PSRAM_BASE_ADDRESS + LCD_TEST_FRAME_BYTES,
+               "lcd test psram buffer overlaps lvgl frame buffer");
 
 static TIM_HandleTypeDef g_lcdBacklightTimer;
 static MDMA_HandleTypeDef g_lcdDma;
@@ -59,8 +70,10 @@ static void LcdDmaFinish(void);
 static void LcdCleanDCache(const void *address, uint32_t size);
 static bool LcdAccessAllowed(void);
 static void LcdTestFunc(int argc, char *argv[]);
-static void LcdTestFillBuffer(uint16_t *buffer, uint16_t color);
+static void LcdTestFillBuffer(uint16_t *buffer, uint32_t pixelCount,
+                              uint16_t color);
 static void LcdTestDrawScreen(const uint16_t *buffer, bool useDma);
+static void LcdTestDrawFullScreen(const uint16_t *buffer, bool useDma);
 static void LcdTestDmaComplete(void *argument);
 static void LcdTestPrintResult(const char *name, uint32_t totalTimeMs);
 static void LcdWriteCommand(uint8_t command);
@@ -368,6 +381,7 @@ static bool LcdAccessAllowed(void)
 static void LcdTestFunc(int argc, char *argv[])
 {
     uint16_t *buffer;
+    uint16_t *psramBuffer = (uint16_t *)LCD_TEST_PSRAM_BUFFER_ADDRESS;
     uint32_t startTime;
     uint32_t totalTime;
 
@@ -394,7 +408,8 @@ static void LcdTestFunc(int argc, char *argv[])
 
     totalTime = 0U;
     for (uint32_t i = 0U; i < LCD_TEST_COLOR_COUNT; i++) {
-        LcdTestFillBuffer(buffer, g_lcdTestColors[i]);
+        LcdTestFillBuffer(buffer, LCD_TEST_CHUNK_PIXELS,
+                          g_lcdTestColors[i]);
         startTime = HAL_GetTick();
         LcdTestDrawScreen(buffer, false);
         totalTime += HAL_GetTick() - startTime;
@@ -403,21 +418,43 @@ static void LcdTestFunc(int argc, char *argv[])
 
     totalTime = 0U;
     for (uint32_t i = 0U; i < LCD_TEST_COLOR_COUNT; i++) {
-        LcdTestFillBuffer(buffer, g_lcdTestColors[i]);
+        LcdTestFillBuffer(buffer, LCD_TEST_CHUNK_PIXELS,
+                          g_lcdTestColors[i]);
         startTime = HAL_GetTick();
         LcdTestDrawScreen(buffer, true);
         totalTime += HAL_GetTick() - startTime;
     }
     LcdTestPrintResult("lcd draw dma", totalTime);
 
+    totalTime = 0U;
+    for (uint32_t i = 0U; i < LCD_TEST_COLOR_COUNT; i++) {
+        LcdTestFillBuffer(psramBuffer, LCD_TEST_FRAME_PIXELS,
+                          g_lcdTestColors[i]);
+        startTime = HAL_GetTick();
+        LcdTestDrawFullScreen(psramBuffer, false);
+        totalTime += HAL_GetTick() - startTime;
+    }
+    LcdTestPrintResult("lcd psram draw", totalTime);
+
+    totalTime = 0U;
+    for (uint32_t i = 0U; i < LCD_TEST_COLOR_COUNT; i++) {
+        LcdTestFillBuffer(psramBuffer, LCD_TEST_FRAME_PIXELS,
+                          g_lcdTestColors[i]);
+        startTime = HAL_GetTick();
+        LcdTestDrawFullScreen(psramBuffer, true);
+        totalTime += HAL_GetTick() - startTime;
+    }
+    LcdTestPrintResult("lcd psram draw dma", totalTime);
+
     g_lcdTestRunning = false;
     g_lcdTestThreadId = NULL;
     SRAM_FREE(buffer);
 }
 
-static void LcdTestFillBuffer(uint16_t *buffer, uint16_t color)
+static void LcdTestFillBuffer(uint16_t *buffer, uint32_t pixelCount,
+                              uint16_t color)
 {
-    for (uint32_t i = 0U; i < LCD_TEST_CHUNK_PIXELS; i++) {
+    for (uint32_t i = 0U; i < pixelCount; i++) {
         buffer[i] = color;
     }
 }
@@ -443,6 +480,20 @@ static void LcdTestDrawScreen(const uint16_t *buffer, bool useDma)
             LcdDraw(0U, startY, LCD_DISPLAY_WIDTH - 1U, endY, buffer);
         }
         startY = endY + 1U;
+    }
+}
+
+static void LcdTestDrawFullScreen(const uint16_t *buffer, bool useDma)
+{
+    if (useDma) {
+        ASSERT(LcdDrawDma(0U, 0U, LCD_DISPLAY_WIDTH - 1U,
+                          LCD_DISPLAY_HEIGHT - 1U, buffer,
+                          LcdTestDmaComplete, g_lcdTestDmaSemaphore));
+        ASSERT(osSemaphoreAcquire(g_lcdTestDmaSemaphore,
+                                  osWaitForever) == osOK);
+    } else {
+        LcdDraw(0U, 0U, LCD_DISPLAY_WIDTH - 1U,
+                LCD_DISPLAY_HEIGHT - 1U, buffer);
     }
 }
 

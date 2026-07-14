@@ -2,16 +2,19 @@
 
 #include "cmsis_os2.h"
 #include "drv_lcd.h"
+#include "drv_psram.h"
 #include "lv_port_memory.h"
 #include "lvgl.h"
 #include "user_assert.h"
 
 _Static_assert(LVGL_MEMORY_POOL_BASE_ADDRESS + LVGL_MEMORY_POOL_SIZE <=
-               LVGL_DRAW_BUFFER_BASE_ADDRESS,
-               "lvgl draw buffer overlaps the memory pool");
-_Static_assert(LVGL_DRAW_BUFFER_BASE_ADDRESS + LVGL_DRAW_BUFFER_SIZE_BYTES <=
                0x24020000UL,
-               "lvgl memory exceeds axi sram");
+               "lvgl memory pool exceeds axi sram");
+_Static_assert(LVGL_DRAW_BUFFER_BASE_ADDRESS == PSRAM_BASE_ADDRESS,
+               "lvgl draw buffer must start at psram base");
+_Static_assert(LVGL_DRAW_BUFFER_BASE_ADDRESS + LVGL_DRAW_BUFFER_SIZE_BYTES <=
+               PSRAM_BASE_ADDRESS + PSRAM_SIZE_BYTES,
+               "lvgl draw buffer exceeds psram");
 
 static void DispFlush(lv_display_t *display, const lv_area_t *area,
                       uint8_t *pixelMap);
