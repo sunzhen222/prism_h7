@@ -8137,3 +8137,21 @@ void vTaskResetState(void)
 #endif /* #if ( configGENERATE_RUN_TIME_STATS == 1 ) */
 }
 /*-----------------------------------------------------------*/
+
+/* CmBacktrace adapter functions. These intentionally live in tasks.c so the
+ * private TCB stack bounds can be read without exposing the TCB layout. */
+uint32_t * vTaskStackAddr(void)
+{
+    return (uint32_t *)pxCurrentTCB->pxStack;
+}
+
+uint32_t vTaskStackSize(void)
+{
+    return (uint32_t)(pxCurrentTCB->pxEndOfStack - pxCurrentTCB->pxStack + 1);
+}
+
+char * vTaskName(void)
+{
+    return pxCurrentTCB->pcTaskName;
+}
+/*-----------------------------------------------------------*/

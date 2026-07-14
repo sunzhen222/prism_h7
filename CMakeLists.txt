@@ -28,6 +28,7 @@ set(ST_LIBS_DIR "${SOURCE_DIR}/st_libs")
 set(HAL_DRIVER_DIR "${ST_LIBS_DIR}/STM32H7xx_HAL_Driver")
 set(CMSIS_DIR "${ST_LIBS_DIR}/CMSIS")
 set(USB_DEVICE_DIR "${SOURCE_DIR}/usb_device")
+set(CM_BACKTRACE_DIR "${SOURCE_DIR}/cm_backtrace")
 
 file(GLOB CORE_FILES CONFIGURE_DEPENDS "${CORE_DIR}/*.c")
 file(GLOB DRIVER_FILES CONFIGURE_DEPENDS "${DRIVER_DIR}/*.c")
@@ -39,6 +40,7 @@ file(GLOB UTILS_FILES CONFIGURE_DEPENDS "${UTILS_DIR}/*.c")
 list(FILTER UTILS_FILES EXCLUDE REGEX "[/\\\\]user_fs\\.c$")
 file(GLOB USB_APP_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/App/*.c")
 file(GLOB USB_TARGET_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/Target/*.c")
+file(GLOB CM_BACKTRACE_FILES CONFIGURE_DEPENDS "${CM_BACKTRACE_DIR}/*.c")
 
 set(HAL_DRIVER_FILES
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_pcd.c
@@ -104,10 +106,12 @@ add_executable(${PROJECT_NAME}
     ${UTILS_FILES}
     ${USB_APP_FILES}
     ${USB_TARGET_FILES}
+    ${CM_BACKTRACE_FILES}
     ${HAL_DRIVER_FILES}
     ${FREERTOS_FILES}
     ${USB_LIBRARY_FILES}
     ${SOURCE_DIR}/startup_stm32h723xx.s
+    ${CM_BACKTRACE_DIR}/fault_handler/gcc/cmb_fault.S
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
@@ -122,6 +126,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${TASKS_DIR}
     ${TEST_DIR}
     ${UTILS_DIR}
+    ${CM_BACKTRACE_DIR}
     ${USB_DEVICE_DIR}/App
     ${USB_DEVICE_DIR}/Target
     ${USB_DEVICE_DIR}/STM32_USB_Device_Library/Core/Inc

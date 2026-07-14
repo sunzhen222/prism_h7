@@ -30,6 +30,7 @@ static void TestFunc(int argc, char *argv[]);
 static void AllTaskInfoFunc(int argc, char *argv[]);
 static void HeapInfoFunc(int argc, char *argv[]);
 static void GetTickFunc(int argc, char *argv[]);
+static void HardFaultFunc(int argc, char *argv[]);
 static void RebootFunc(int argc, char *argv[]);
 
 static const TestCmdItem_t g_testCmdTable[] = {
@@ -38,6 +39,7 @@ static const TestCmdItem_t g_testCmdTable[] = {
     {"all task info", AllTaskInfoFunc},
     {"heap info",     HeapInfoFunc   },
     {"get tick",      GetTickFunc    },
+    {"hardfault",     HardFaultFunc  },
     {"reboot",        RebootFunc     },
 };
 
@@ -239,4 +241,16 @@ static void RebootFunc(int argc, char *argv[])
     (void)argc;
     (void)argv;
     NVIC_SystemReset();
+}
+
+static void HardFaultFunc(int argc, char *argv[])
+{
+    volatile uint32_t *pointer = (volatile uint32_t *)0xA0000000;
+
+    (void)argc;
+    (void)argv;
+
+    printf("trigger hardfault by writing invalid pointer\n");
+    *pointer = 0x12345678U;
+    __DSB();
 }

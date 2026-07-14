@@ -1,6 +1,7 @@
 #include "startup.h"
 
 #include "cmd_task.h"
+#include "cm_backtrace.h"
 #include "drv_adc.h"
 #include "drv_dcmi.h"
 #include "drv_dfsdm.h"
@@ -14,6 +15,8 @@
 #include "drv_rng.h"
 #include "drv_sys.h"
 #include "drv_uart.h"
+#include "hardware_version.h"
+#include "software_version.h"
 #include "test_task.h"
 #include "touch_task.h"
 #include "usb_device.h"
@@ -21,8 +24,10 @@
 void Startup(void)
 {
     UartInit();
-    GpioInit();
     AdcInit();
+    cm_backtrace_init("prism_h7", GetHardwareVersionString(),
+                      GetSoftwareVersionString());
+    GpioInit();
     PrintSystemInfo();
     DcmiInit();
     DfsdmInit();
