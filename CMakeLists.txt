@@ -66,6 +66,7 @@ set(HAL_DRIVER_FILES
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_sram.c
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_i2s.c
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_ospi.c
+    ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_rng.c
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_tim.c
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_tim_ex.c
     ${HAL_DRIVER_DIR}/Src/stm32h7xx_hal_uart.c
