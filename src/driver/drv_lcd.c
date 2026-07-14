@@ -1,7 +1,12 @@
 #include "drv_lcd.h"
 
+#include <stdio.h>
+
+#include "cmsis_os2.h"
 #include "main.h"
+#include "test_cmd.h"
 #include "user_assert.h"
+#include "user_memory.h"
 
 /*
  * The LCD D/CX pin is connected to FMC_A16. On a 16-bit FMC bus the CPU
@@ -25,6 +30,9 @@
 #define LCD_PWM_FREQUENCY_HZ 1000U
 #define LCD_PWM_PERIOD        1000U
 #define LCD_DMA_BUFFER_LENGTH 128U
+#define LCD_TEST_COLOR_COUNT  10U
+#define LCD_TEST_CHUNK_ROWS   16U
+#define LCD_TEST_CHUNK_PIXELS (LCD_DISPLAY_WIDTH * LCD_TEST_CHUNK_ROWS)
 
 static TIM_HandleTypeDef g_lcdBacklightTimer;
 static MDMA_HandleTypeDef g_lcdDma;
@@ -33,6 +41,14 @@ static bool g_lcdIsOpen;
 static uint32_t g_lcdBrightness;
 static LcdDrawCompleteCallback_t g_lcdDrawCompleteCallback;
 static void *g_lcdDrawCompleteArgument;
+static osSemaphoreId_t g_lcdTestDmaSemaphore;
+static osThreadId_t g_lcdTestThreadId;
+static volatile bool g_lcdTestRunning;
+
+static const uint16_t g_lcdTestColors[LCD_TEST_COLOR_COUNT] = {
+    0x0000U, 0xFFFFU, 0xF800U, 0x07E0U, 0x001FU,
+    0x07FFU, 0xF81FU, 0xFFE0U, 0x8410U, 0xFD20U,
+};
 
 static void LcdBacklightInit(void);
 static void LcdSetBacklightDuty(uint32_t brightness);
@@ -41,6 +57,12 @@ static void LcdDmaComplete(MDMA_HandleTypeDef *dma);
 static void LcdDmaError(MDMA_HandleTypeDef *dma);
 static void LcdDmaFinish(void);
 static void LcdCleanDCache(const void *address, uint32_t size);
+static bool LcdAccessAllowed(void);
+static void LcdTestFunc(int argc, char *argv[]);
+static void LcdTestFillBuffer(uint16_t *buffer, uint16_t color);
+static void LcdTestDrawScreen(const uint16_t *buffer, bool useDma);
+static void LcdTestDmaComplete(void *argument);
+static void LcdTestPrintResult(const char *name, uint32_t totalTimeMs);
 static void LcdWriteCommand(uint8_t command);
 static void LcdWriteParameter(uint8_t parameter);
 static void LcdSetAddress(uint16_t startX, uint16_t startY, uint16_t endX,
@@ -71,6 +93,10 @@ void LcdInit(void)
     LcdOpen();
     LcdClear(0);
     SetLcdBackLight(100);
+
+    g_lcdTestDmaSemaphore = osSemaphoreNew(1U, 0U, NULL);
+    ASSERT(g_lcdTestDmaSemaphore != NULL);
+    RegisterTestCmd("lcd test", LcdTestFunc);
 }
 
 void LcdOpen(void)
@@ -136,7 +162,8 @@ void LcdDraw(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY,
     const uint16_t *pixels = (const uint16_t *)map;
     uint32_t pixelCount;
 
-    if (!g_lcdIsOpen || (pixels == NULL) || (startX > endX) || (startY > endY)
+    if (!LcdAccessAllowed() || !g_lcdIsOpen || (pixels == NULL)
+            || (startX > endX) || (startY > endY)
             || (endX >= LCD_DISPLAY_WIDTH) || (endY >= LCD_DISPLAY_HEIGHT)) {
         return;
     }
@@ -160,7 +187,8 @@ bool LcdDrawDma(uint16_t startX, uint16_t startY, uint16_t endX,
     uint32_t rowCount;
     uint32_t transferSize;
 
-    if (!g_lcdIsOpen || (map == NULL) || (completeCallback == NULL)
+    if (!LcdAccessAllowed() || !g_lcdIsOpen || (map == NULL)
+            || (completeCallback == NULL)
             || (startX > endX) || (startY > endY)
             || (endX >= LCD_DISPLAY_WIDTH) || (endY >= LCD_DISPLAY_HEIGHT)
             || (HAL_MDMA_GetState(&g_lcdDma) != HAL_MDMA_STATE_READY)) {
@@ -195,7 +223,7 @@ void LcdClear(uint16_t color)
 {
     uint32_t pixelCount;
 
-    if (!g_lcdIsOpen) {
+    if (!LcdAccessAllowed() || !g_lcdIsOpen) {
         return;
     }
 
@@ -330,6 +358,114 @@ static void LcdCleanDCache(const void *address, uint32_t size)
     endAddress = ((uintptr_t)address + size + 31U) & ~(uintptr_t)31U;
     SCB_CleanDCache_by_Addr((uint32_t *)startAddress,
                             (int32_t)(endAddress - startAddress));
+}
+
+static bool LcdAccessAllowed(void)
+{
+    return !g_lcdTestRunning || (osThreadGetId() == g_lcdTestThreadId);
+}
+
+static void LcdTestFunc(int argc, char *argv[])
+{
+    uint16_t *buffer;
+    uint32_t startTime;
+    uint32_t totalTime;
+
+    (void)argc;
+    (void)argv;
+
+    buffer = SRAM_MALLOC(LCD_TEST_CHUNK_PIXELS * sizeof(uint16_t));
+    g_lcdTestThreadId = osThreadGetId();
+    g_lcdTestRunning = true;
+    while (HAL_MDMA_GetState(&g_lcdDma) == HAL_MDMA_STATE_BUSY) {
+        osDelay(1U);
+    }
+
+    printf("lcd benchmark: %u full-screen colors, %u rows per chunk\n",
+           LCD_TEST_COLOR_COUNT, LCD_TEST_CHUNK_ROWS);
+
+    totalTime = 0U;
+    for (uint32_t i = 0U; i < LCD_TEST_COLOR_COUNT; i++) {
+        startTime = HAL_GetTick();
+        LcdClear(g_lcdTestColors[i]);
+        totalTime += HAL_GetTick() - startTime;
+    }
+    LcdTestPrintResult("lcd clear", totalTime);
+
+    totalTime = 0U;
+    for (uint32_t i = 0U; i < LCD_TEST_COLOR_COUNT; i++) {
+        LcdTestFillBuffer(buffer, g_lcdTestColors[i]);
+        startTime = HAL_GetTick();
+        LcdTestDrawScreen(buffer, false);
+        totalTime += HAL_GetTick() - startTime;
+    }
+    LcdTestPrintResult("lcd draw", totalTime);
+
+    totalTime = 0U;
+    for (uint32_t i = 0U; i < LCD_TEST_COLOR_COUNT; i++) {
+        LcdTestFillBuffer(buffer, g_lcdTestColors[i]);
+        startTime = HAL_GetTick();
+        LcdTestDrawScreen(buffer, true);
+        totalTime += HAL_GetTick() - startTime;
+    }
+    LcdTestPrintResult("lcd draw dma", totalTime);
+
+    g_lcdTestRunning = false;
+    g_lcdTestThreadId = NULL;
+    SRAM_FREE(buffer);
+}
+
+static void LcdTestFillBuffer(uint16_t *buffer, uint16_t color)
+{
+    for (uint32_t i = 0U; i < LCD_TEST_CHUNK_PIXELS; i++) {
+        buffer[i] = color;
+    }
+}
+
+static void LcdTestDrawScreen(const uint16_t *buffer, bool useDma)
+{
+    uint16_t startY = 0U;
+
+    while (startY < LCD_DISPLAY_HEIGHT) {
+        uint16_t endY = startY + LCD_TEST_CHUNK_ROWS - 1U;
+
+        if (endY >= LCD_DISPLAY_HEIGHT) {
+            endY = LCD_DISPLAY_HEIGHT - 1U;
+        }
+
+        if (useDma) {
+            ASSERT(LcdDrawDma(0U, startY, LCD_DISPLAY_WIDTH - 1U, endY,
+                              buffer, LcdTestDmaComplete,
+                              g_lcdTestDmaSemaphore));
+            ASSERT(osSemaphoreAcquire(g_lcdTestDmaSemaphore,
+                                      osWaitForever) == osOK);
+        } else {
+            LcdDraw(0U, startY, LCD_DISPLAY_WIDTH - 1U, endY, buffer);
+        }
+        startY = endY + 1U;
+    }
+}
+
+static void LcdTestDmaComplete(void *argument)
+{
+    (void)osSemaphoreRelease((osSemaphoreId_t)argument);
+}
+
+static void LcdTestPrintResult(const char *name, uint32_t totalTimeMs)
+{
+    uint32_t fpsTimes10 = 0U;
+
+    if (totalTimeMs != 0U) {
+        fpsTimes10 = (LCD_TEST_COLOR_COUNT * 10000U) / totalTimeMs;
+    }
+
+    printf("%s: total=%lu ms, average=%lu.%lu ms/screen, fps=%lu.%lu\n",
+           name,
+           (unsigned long)totalTimeMs,
+           (unsigned long)(totalTimeMs / LCD_TEST_COLOR_COUNT),
+           (unsigned long)(totalTimeMs % LCD_TEST_COLOR_COUNT),
+           (unsigned long)(fpsTimes10 / 10U),
+           (unsigned long)(fpsTimes10 % 10U));
 }
 
 static void LcdWriteCommand(uint8_t command)

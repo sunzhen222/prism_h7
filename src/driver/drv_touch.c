@@ -150,7 +150,7 @@ static int32_t Cst726GetStatus(TouchStatus_t *status)
                               | ((readBuffer[3] >> 4) & 0x0FU)) - 1U);
     status->touch = (readBuffer[0] & 0x0FU) == 0x06U;
     status->continueReading = false;
-    printf("x=%hu,y=%hu,touch=%d\n", status->x, status->y, status->touch);
+    //printf("x=%hu,y=%hu,touch=%d\n", status->x, status->y, status->touch);
 
     return 0;
 }
@@ -180,7 +180,7 @@ static int32_t Ft6336GetStatus(TouchStatus_t *status)
     status->y = TOUCH_PAD_RES_Y - status->y - 1U;
 #endif
     status->continueReading = false;
-    printf("x=%hu,y=%hu,touch=%d\n", status->x, status->y, status->touch);
+    //printf("x=%hu,y=%hu,touch=%d\n", status->x, status->y, status->touch);
 
     return 0;
 }
