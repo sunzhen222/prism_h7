@@ -19,6 +19,7 @@
 #include "software_version.h"
 #include "test_task.h"
 #include "touch_task.h"
+#include "ui_task.h"
 #include "usb_task.h"
 #include "user_fs.h"
 #include "user_msg.h"
@@ -47,5 +48,6 @@ void Startup(void)
     UartStart();
     CreateTestTask();
     CreateTouchTask();
+    CreateUiTask();
     CreateUsbTask();
 }

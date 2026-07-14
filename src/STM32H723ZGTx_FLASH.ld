@@ -150,6 +150,21 @@ SECTIONS
     _edata = .;        /* define a global symbol at data end */
   } >DTCMRAM AT> FLASH
 
+  /* Dedicated LVGL memory in AXI SRAM. Keep these addresses synchronized
+     with src/porting/lv_port_memory.h. */
+  .lvgl_memory (NOLOAD) :
+  {
+    . = ALIGN(32);
+    __lvgl_memory_pool_start__ = .;
+    . = . + 64K;
+    __lvgl_memory_pool_end__ = .;
+
+    . = ALIGN(32);
+    __lvgl_draw_buffer_start__ = .;
+    . = . + 19200;
+    __lvgl_draw_buffer_end__ = .;
+  } >RAM
+
   
   /* Uninitialized data section */
   . = ALIGN(4);
