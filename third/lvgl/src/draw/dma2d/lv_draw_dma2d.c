@@ -34,6 +34,9 @@
 static int32_t evaluate_cb(lv_draw_unit_t * draw_unit, lv_draw_task_t * task);
 static int32_t dispatch_cb(lv_draw_unit_t * draw_unit, lv_layer_t * layer);
 static int32_t delete_cb(lv_draw_unit_t * draw_unit);
+#if defined(LV_DRAW_DMA2D_EXTERNAL_MEMORY_ALIGN)
+static bool is_external_memory_output_aligned(const lv_draw_task_t * task);
+#endif
 #if LV_DRAW_DMA2D_ASYNC
     static int32_t wait_finish_cb(lv_draw_unit_t * u);
 #endif
@@ -274,11 +277,44 @@ static int32_t evaluate_cb(lv_draw_unit_t * draw_unit, lv_draw_task_t * task)
             return 0;
     }
 
+#if defined(LV_DRAW_DMA2D_EXTERNAL_MEMORY_ALIGN)
+    if(!is_external_memory_output_aligned(task)) return 0;
+#endif
+
     task->preferred_draw_unit_id = DRAW_UNIT_ID_DMA2D;
     task->preference_score = 0;
 
     return 0;
 }
+
+#if defined(LV_DRAW_DMA2D_EXTERNAL_MEMORY_ALIGN)
+static bool is_external_memory_output_aligned(const lv_draw_task_t * task)
+{
+    const lv_layer_t * layer = task->target_layer;
+    if(layer->draw_buf == NULL || layer->draw_buf->data == NULL) return true;
+
+    uintptr_t buffer_address = (uintptr_t) layer->draw_buf->data;
+    if(buffer_address < LV_DRAW_DMA2D_EXTERNAL_MEMORY_START ||
+       buffer_address >= LV_DRAW_DMA2D_EXTERNAL_MEMORY_END) {
+        return true;
+    }
+
+    lv_area_t clipped_area;
+    if(!lv_area_intersect(&clipped_area, &task->area, &task->clip_area)) return true;
+
+    uint32_t pixel_size = LV_COLOR_FORMAT_GET_SIZE(layer->color_format);
+    uint32_t stride = lv_draw_buf_width_to_stride(lv_area_get_width(&layer->buf_area), layer->color_format);
+    uint32_t x = (uint32_t)(clipped_area.x1 - layer->buf_area.x1);
+    uint32_t y = (uint32_t)(clipped_area.y1 - layer->buf_area.y1);
+    uintptr_t output_address = buffer_address + y * stride + x * pixel_size;
+    uint32_t line_bytes = (uint32_t)lv_area_get_width(&clipped_area) * pixel_size;
+    uintptr_t alignment_mask = LV_DRAW_DMA2D_EXTERNAL_MEMORY_ALIGN - 1U;
+
+    return ((output_address & alignment_mask) == 0U) &&
+           ((line_bytes & alignment_mask) == 0U) &&
+           ((stride & alignment_mask) == 0U);
+}
+#endif
 
 static int32_t dispatch_cb(lv_draw_unit_t * draw_unit, lv_layer_t * layer)
 {

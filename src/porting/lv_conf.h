@@ -395,9 +395,14 @@
 #endif
 
 /** Accelerate blends, fills, etc. with STM32 DMA2D */
-#define LV_USE_DRAW_DMA2D 0
+#define LV_USE_DRAW_DMA2D 1
 #if LV_USE_DRAW_DMA2D
 #define LV_DRAW_DMA2D_HAL_INCLUDE "stm32h7xx_hal.h"
+
+/** DMA2D writes to external PSRAM require aligned line starts and lengths. */
+#define LV_DRAW_DMA2D_EXTERNAL_MEMORY_START 0x70000000UL
+#define LV_DRAW_DMA2D_EXTERNAL_MEMORY_END   0x70800000UL
+#define LV_DRAW_DMA2D_EXTERNAL_MEMORY_ALIGN 8U
 
 /* if enabled, the user is required to call `lv_draw_dma2d_transfer_complete_interrupt_handler`
  * upon receiving the DMA2D global interrupt

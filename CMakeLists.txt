@@ -119,6 +119,19 @@ target_compile_options(lvgl PRIVATE
     $<$<COMPILE_LANGUAGE:C>:-Wno-unused-parameter>
 )
 
+target_compile_definitions(lvgl PRIVATE
+    USE_HAL_DRIVER
+    STM32H723xx
+)
+
+target_include_directories(lvgl PRIVATE
+    ${CORE_DIR}
+    ${HAL_DRIVER_DIR}/Inc
+    ${HAL_DRIVER_DIR}/Inc/Legacy
+    ${CMSIS_DIR}/Device/ST/STM32H7xx/Include
+    ${CMSIS_DIR}/Include
+)
+
 add_executable(${PROJECT_NAME}
     ${CORE_FILES}
     ${DRIVER_FILES}
