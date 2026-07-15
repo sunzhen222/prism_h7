@@ -21,6 +21,10 @@ static bool PsramReset(void);
 static bool PsramEnableMemoryMapped(void);
 static void PsramTestFunc(int argc, char *argv[]);
 static uint32_t PsramTestPattern(uint32_t wordIndex, uint32_t pass);
+static void PsramPerformanceTest(volatile uint32_t *psram,
+                                 uint32_t wordCount);
+static void PsramPrintBandwidth(const char *operation, uint32_t byteCount,
+                                uint32_t elapsedCycles);
 
 void PsramInit(void)
 {
@@ -181,6 +185,7 @@ static void PsramTestFunc(int argc, char *argv[])
 
     printf("PSRAM PASS: %lu bytes verified\n",
            (unsigned long)PSRAM_SIZE_BYTES);
+    PsramPerformanceTest(psram, wordCount);
 }
 
 static uint32_t PsramTestPattern(uint32_t wordIndex, uint32_t pass)
@@ -190,4 +195,52 @@ static uint32_t PsramTestPattern(uint32_t wordIndex, uint32_t pass)
     value ^= value >> 16U;
     value ^= 0xA5A5A5A5U;
     return (pass == 0U) ? value : ~value;
+}
+
+static void PsramPerformanceTest(volatile uint32_t *psram,
+                                 uint32_t wordCount)
+{
+    uint32_t startCycles;
+    uint32_t elapsedCycles;
+    uint32_t checksum = 0U;
+
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+
+    startCycles = DWT->CYCCNT;
+    for (uint32_t i = 0U; i < wordCount; i++) {
+        psram[i] = 0x5AA5A55AU;
+    }
+    __DSB();
+    elapsedCycles = DWT->CYCCNT - startCycles;
+    PsramPrintBandwidth("sequential write32", PSRAM_SIZE_BYTES,
+                        elapsedCycles);
+
+    startCycles = DWT->CYCCNT;
+    for (uint32_t i = 0U; i < wordCount; i++) {
+        checksum += psram[i];
+    }
+    __DSB();
+    elapsedCycles = DWT->CYCCNT - startCycles;
+    PsramPrintBandwidth("sequential read32", PSRAM_SIZE_BYTES,
+                        elapsedCycles);
+    printf("PSRAM benchmark checksum: 0x%08lx\n",
+           (unsigned long)checksum);
+}
+
+static void PsramPrintBandwidth(const char *operation, uint32_t byteCount,
+                                uint32_t elapsedCycles)
+{
+    uint32_t elapsedUs = elapsedCycles / (SystemCoreClock / 1000000U);
+    uint64_t bandwidthX10;
+
+    if (elapsedUs == 0U) {
+        elapsedUs = 1U;
+    }
+    bandwidthX10 = ((uint64_t)byteCount * 10000000ULL) /
+                   ((uint64_t)elapsedUs * 1024ULL * 1024ULL);
+    printf("PSRAM %-18s: %lu bytes, %lu us, %lu.%lu MiB/s\n",
+           operation, (unsigned long)byteCount, (unsigned long)elapsedUs,
+           (unsigned long)(bandwidthX10 / 10ULL),
+           (unsigned long)(bandwidthX10 % 10ULL));
 }
