@@ -1,6 +1,7 @@
 #include "startup.h"
 
 #include "cmd_task.h"
+#include "camera_task.h"
 #include "cm_backtrace.h"
 #include "drv_adc.h"
 #include "drv_dcmi.h"
@@ -19,7 +20,6 @@
 #include "software_version.h"
 #include "test_task.h"
 #include "touch_task.h"
-#include "ui_task.h"
 #include "usb_task.h"
 #include "user_fs.h"
 #include "user_msg.h"
@@ -32,11 +32,11 @@ void Startup(void)
                       GetSoftwareVersionString());
     GpioInit();
     PrintSystemInfo();
+    I2cInit();
     DcmiInit();
     DfsdmInit();
     FmcInit();
     LcdInit();
-    I2cInit();
     I2sInit();
     RngInit();
     FlashInit();
@@ -48,6 +48,6 @@ void Startup(void)
     UartStart();
     CreateTestTask();
     CreateTouchTask();
-    CreateUiTask();
+    CreateCameraTask();
     CreateUsbTask();
 }

@@ -5,7 +5,6 @@
 #include "lv_port_indev.h"
 #include "lvgl.h"
 #include "user_assert.h"
-#include "widgets/lv_demo_widgets.h"
 
 #define LVGL_TICK_PERIOD_MS 5U
 
@@ -38,8 +37,6 @@ static void UiTask(void *argument)
     lv_init();
     LvPortDispInit();
     LvPortIndevInit();
-    lv_demo_widgets();
-
     for (;;) {
         uint32_t delay = lv_timer_handler();
 

@@ -24,6 +24,7 @@
 /* USER CODE BEGIN Includes */
 #include "drv_uart.h"
 #include "drv_lcd.h"
+#include "drv_dcmi.h"
 #include "usb_task.h"
 /* USER CODE END Includes */
 
@@ -149,6 +150,16 @@ void OTG_HS_IRQHandler(void)
 void MDMA_IRQHandler(void)
 {
     LcdDmaIrqHandler();
+}
+
+void DMA2_Stream0_IRQHandler(void)
+{
+    DcmiDmaIrqHandler();
+}
+
+void DCMI_PSSI_IRQHandler(void)
+{
+    DcmiIrqHandler();
 }
 
 /* USER CODE BEGIN 1 */

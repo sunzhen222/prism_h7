@@ -196,5 +196,5 @@ void SystemClockConfig(void)
 
     ASSERT(HAL_RCC_ClockConfig(&RCC_ClkInitStruct,
                                FLASH_LATENCY_2) == HAL_OK);
-    HAL_RCC_MCOConfig(RCC_MCO1, RCC_MCO1SOURCE_HSI, RCC_MCODIV_1);
+    HAL_RCC_MCOConfig(RCC_MCO1, RCC_MCO1SOURCE_HSI48, RCC_MCODIV_2);
 }
