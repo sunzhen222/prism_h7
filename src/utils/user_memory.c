@@ -5,10 +5,14 @@
 #include "user_memory.h"
 #include "user_utils.h"
 #include "FreeRTOSConfig.h"
+#include "drv_psram.h"
+#include "ext_heap4.h"
 
 #define SRAM_HEAP_TRACK                 0
+#define EXT_HEAP_TRACK                  0
 
 static uint32_t g_sramHeapCount = 0;
+static uint32_t g_extHeapCount = 0;
 
 void *SramMallocTrack(size_t size, const char *file, int line, const char *func)
 {
@@ -81,6 +85,89 @@ void *SramRealloc(void *p, size_t size)
     return dest;
 }
 
+void *ExtMallocTrack(size_t size, const char *file, int line, const char *func)
+{
+    void *p = ExtHeapMalloc(size);
+#if (EXT_HEAP_TRACK == 1)
+    printf("ext malloc:%s %s %d %p %lu\n", file, func, line, p,
+           (unsigned long)size);
+#else
+    UNUSED(file);
+    UNUSED(line);
+    UNUSED(func);
+#endif
+    ASSERT(p != NULL);
+    g_extHeapCount++;
+    return p;
+}
+
+void ExtFreeTrack(void *p, const char *file, int line, const char *func)
+{
+#if (EXT_HEAP_TRACK == 1)
+    printf("ext free:%s %s %d %p\n", file, func, line, p);
+#else
+    UNUSED(file);
+    UNUSED(line);
+    UNUSED(func);
+#endif
+    if (p != NULL) {
+        ExtHeapFree(p);
+        g_extHeapCount--;
+    }
+}
+
+void *ExtReallocTrack(void *p, size_t size, const char *file, int line,
+                      const char *func)
+{
+    void *dest;
+#if (EXT_HEAP_TRACK == 1)
+    printf("ext realloc:%s %s %d %p %lu\n", file, func, line, p,
+           (unsigned long)size);
+#else
+    UNUSED(file);
+    UNUSED(line);
+    UNUSED(func);
+#endif
+    dest = ExtHeapRealloc(p, size);
+    ASSERT((dest != NULL) || (size == 0U));
+    if ((p == NULL) && (dest != NULL)) {
+        g_extHeapCount++;
+    } else if ((p != NULL) && (size == 0U)) {
+        g_extHeapCount--;
+    }
+    return dest;
+}
+
+void *ExtMalloc(size_t size)
+{
+    void *p = ExtHeapMalloc(size);
+
+    if (p != NULL) {
+        g_extHeapCount++;
+    }
+    return p;
+}
+
+void ExtFree(void *p)
+{
+    if (p != NULL) {
+        ExtHeapFree(p);
+        g_extHeapCount--;
+    }
+}
+
+void *ExtRealloc(void *p, size_t size)
+{
+    void *dest = ExtHeapRealloc(p, size);
+
+    if ((p == NULL) && (dest != NULL)) {
+        g_extHeapCount++;
+    } else if ((p != NULL) && (size == 0U)) {
+        g_extHeapCount--;
+    }
+    return dest;
+}
+
 void PrintHeapInfo(void)
 {
     printf("sram heap info:\n");
@@ -88,4 +175,10 @@ void PrintHeapInfo(void)
     printf("TotalHeapSize = %u\n", configTOTAL_HEAP_SIZE);                      // Total heap size
     printf("FreeHeapSize = %u\n", xPortGetFreeHeapSize());                      // Free heap space
     printf("MinEverFreeHeapSize = %u\n", xPortGetMinimumEverFreeHeapSize());    // Minimum amount of unallocated heap space
+    printf("ext heap info:\n");
+    printf("g_extHeapCount = %lu\n", g_extHeapCount);
+    printf("TotalHeapSize = %lu\n", (unsigned long)PSRAM_SIZE_BYTES);
+    printf("FreeHeapSize = %lu\n", (unsigned long)ExtHeapGetFreeSize());
+    printf("MinEverFreeHeapSize = %lu\n",
+           (unsigned long)ExtHeapGetMinimumEverFreeSize());
 }

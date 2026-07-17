@@ -3,7 +3,6 @@
 #include <stdio.h>
 
 #include "cmsis_os2.h"
-#include "drv_psram.h"
 #include "main.h"
 #include "test_cmd.h"
 #include "user_assert.h"
@@ -36,14 +35,6 @@
 #define LCD_TEST_CHUNK_PIXELS (LCD_DISPLAY_WIDTH * LCD_TEST_CHUNK_ROWS)
 #define LCD_TEST_FRAME_PIXELS (LCD_DISPLAY_WIDTH * LCD_DISPLAY_HEIGHT)
 #define LCD_TEST_FRAME_BYTES  (LCD_TEST_FRAME_PIXELS * sizeof(uint16_t))
-#define LCD_TEST_PSRAM_BUFFER_ADDRESS \
-    (PSRAM_BASE_ADDRESS + PSRAM_SIZE_BYTES - LCD_TEST_FRAME_BYTES)
-
-_Static_assert((LCD_TEST_PSRAM_BUFFER_ADDRESS % 32U) == 0U,
-               "lcd test psram buffer must be cache-line aligned");
-_Static_assert(LCD_TEST_PSRAM_BUFFER_ADDRESS >=
-               PSRAM_BASE_ADDRESS + LCD_TEST_FRAME_BYTES,
-               "lcd test psram buffer overlaps lvgl frame buffer");
 
 static TIM_HandleTypeDef g_lcdBacklightTimer;
 static MDMA_HandleTypeDef g_lcdDma;
@@ -381,7 +372,7 @@ static bool LcdAccessAllowed(void)
 static void LcdTestFunc(int argc, char *argv[])
 {
     uint16_t *buffer;
-    uint16_t *psramBuffer = (uint16_t *)LCD_TEST_PSRAM_BUFFER_ADDRESS;
+    uint16_t *psramBuffer;
     uint32_t startTime;
     uint32_t totalTime;
 
@@ -389,6 +380,7 @@ static void LcdTestFunc(int argc, char *argv[])
     (void)argv;
 
     buffer = SRAM_MALLOC(LCD_TEST_CHUNK_PIXELS * sizeof(uint16_t));
+    psramBuffer = EXT_MALLOC(LCD_TEST_FRAME_BYTES);
     g_lcdTestThreadId = osThreadGetId();
     g_lcdTestRunning = true;
     while (HAL_MDMA_GetState(&g_lcdDma) == HAL_MDMA_STATE_BUSY) {
@@ -448,6 +440,7 @@ static void LcdTestFunc(int argc, char *argv[])
 
     g_lcdTestRunning = false;
     g_lcdTestThreadId = NULL;
+    EXT_FREE(psramBuffer);
     SRAM_FREE(buffer);
 }
 

@@ -201,12 +201,7 @@ static void HeapInfoFunc(int argc, char *argv[])
 {
     (void)argc;
     (void)argv;
-
-    printf("TotalHeapSize = %lu\n", (unsigned long)configTOTAL_HEAP_SIZE);
-    printf("FreeHeapSize = %lu\n",
-           (unsigned long)xPortGetFreeHeapSize());
-    printf("MinEverFreeHeapSize = %lu\n",
-           (unsigned long)xPortGetMinimumEverFreeHeapSize());
+    PrintHeapInfo();
 }
 
 static void GetTickFunc(int argc, char *argv[])

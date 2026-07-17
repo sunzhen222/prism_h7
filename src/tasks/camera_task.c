@@ -7,24 +7,21 @@
 #include "drv_dcmi.h"
 #include "drv_gc0308.h"
 #include "drv_lcd.h"
-#include "drv_psram.h"
 #include "test_cmd.h"
 #include "user_assert.h"
+#include "user_memory.h"
 
 #define CAMERA_CAPTURE_TIMEOUT_MS 1000U
 #define CAMERA_LCD_TIMEOUT_MS     1000U
 #define CAMERA_TEST_WARMUP_FRAMES 2U
 #define CAMERA_LOG_PERIOD_FRAMES  100U
 #define CAMERA_FRAME_PIXELS       (DCMI_FRAME_WIDTH * DCMI_FRAME_HEIGHT)
-#define CAMERA_FRAME_BUFFER       ((uint16_t *)PSRAM_BASE_ADDRESS)
+#define CAMERA_FRAME_BYTES        (CAMERA_FRAME_PIXELS * sizeof(uint16_t))
 
 _Static_assert(DCMI_FRAME_WIDTH == LCD_DISPLAY_WIDTH,
                "camera and lcd widths must match");
 _Static_assert(DCMI_FRAME_HEIGHT == LCD_DISPLAY_HEIGHT,
                "camera and lcd heights must match");
-_Static_assert(CAMERA_FRAME_PIXELS * sizeof(uint16_t) <= PSRAM_SIZE_BYTES,
-               "camera frame buffer exceeds psram");
-
 static void CameraTask(void *argument);
 static void CameraLcdComplete(void *argument);
 static void CameraSwapBytes(uint16_t *frameBuffer);
@@ -61,19 +58,20 @@ void CreateCameraTask(void)
  */
 static void CameraTask(void *argument)
 {
-    uint16_t *frameBuffer = CAMERA_FRAME_BUFFER;
+    uint16_t *frameBuffer;
     uint32_t checksum;
     uint32_t transitionCount;
     uint32_t logStartTime;
 
     (void)argument;
     RegisterTestCmd("camera status", CameraStatusFunc);
+    frameBuffer = EXT_MALLOC(CAMERA_FRAME_BYTES);
 
     printf("camera: initializing gc0308, mclk=24mhz\n");
     if (!Gc0308Init()) {
         printf("camera: gc0308 init failed, chip id=0x%02x\n",
                Gc0308GetChipId());
-        osThreadExit();
+        goto exit;
     }
     printf("camera: gc0308 detected, chip id=0x%02x\n",
            Gc0308GetChipId());
@@ -85,14 +83,14 @@ static void CameraTask(void *argument)
                                     CAMERA_CAPTURE_TIMEOUT_MS)) {
         printf("camera: test pattern capture failed, dcmi error=0x%08lx\n",
                (unsigned long)DcmiGetLastError());
-        osThreadExit();
+        goto exit;
     }
 
     CameraSwapBytes(frameBuffer);
     if (!CameraValidateTestFrame(frameBuffer, &checksum, &transitionCount)) {
         printf("camera: frame validation failed, checksum=0x%08lx transitions=%lu\n",
                (unsigned long)checksum, (unsigned long)transitionCount);
-        osThreadExit();
+        goto exit;
     }
     g_cameraValidated = true;
     printf("camera: driver validation passed, checksum=0x%08lx transitions=%lu\n",
@@ -102,7 +100,7 @@ static void CameraTask(void *argument)
             || !CameraCaptureWarmupFrames(frameBuffer,
                                           CAMERA_TEST_WARMUP_FRAMES)) {
         printf("camera: failed to switch to live image\n");
-        osThreadExit();
+        goto exit;
     }
 
     LcdClear(0U);
@@ -144,6 +142,10 @@ static void CameraTask(void *argument)
             logStartTime = HAL_GetTick();
         }
     }
+
+exit:
+    EXT_FREE(frameBuffer);
+    osThreadExit();
 }
 
 static void CameraLcdComplete(void *argument)

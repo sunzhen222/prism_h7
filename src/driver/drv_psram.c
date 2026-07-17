@@ -7,6 +7,7 @@
 #include "main.h"
 #include "test_cmd.h"
 #include "user_assert.h"
+#include "user_memory.h"
 
 #define PSRAM_CMD_RESET_ENABLE 0x66U
 #define PSRAM_CMD_RESET        0x99U
@@ -14,6 +15,9 @@
 #define PSRAM_CMD_QUAD_WRITE   0x38U
 #define PSRAM_TIMEOUT_MS       1000U
 #define PSRAM_REFRESH_CYCLES   256U
+#define PSRAM_TEST_BUFFER_BYTES (1U * 1024U * 1024U)
+
+static bool g_psramReady;
 
 static bool PsramControllerInit(void);
 static bool PsramSendCommand(uint32_t instruction, uint32_t instructionMode);
@@ -22,7 +26,8 @@ static bool PsramEnableMemoryMapped(void);
 static void PsramTestFunc(int argc, char *argv[]);
 static uint32_t PsramTestPattern(uint32_t wordIndex, uint32_t pass);
 static void PsramPerformanceTest(volatile uint32_t *psram,
-                                 uint32_t wordCount);
+                                 uint32_t wordCount,
+                                 uint32_t byteCount);
 static void PsramPrintBandwidth(const char *operation, uint32_t byteCount,
                                 uint32_t elapsedCycles);
 
@@ -31,7 +36,13 @@ void PsramInit(void)
     ASSERT(PsramControllerInit());
     ASSERT(PsramReset());
     ASSERT(PsramEnableMemoryMapped());
+    g_psramReady = true;
     RegisterTestCmd("psram test", PsramTestFunc);
+}
+
+bool PsramIsReady(void)
+{
+    return g_psramReady;
 }
 
 static bool PsramControllerInit(void)
@@ -138,16 +149,25 @@ static bool PsramEnableMemoryMapped(void)
 
 static void PsramTestFunc(int argc, char *argv[])
 {
-    volatile uint32_t *psram = (volatile uint32_t *)PSRAM_MEMORY;
-    volatile uint16_t *psramHalfWord = (volatile uint16_t *)PSRAM_MEMORY;
-    const uint32_t wordCount = PSRAM_SIZE_BYTES / sizeof(uint32_t);
+    uint8_t *testBuffer;
+    volatile uint32_t *psram;
+    volatile uint16_t *psramHalfWord;
+    volatile uint8_t *psramByte;
+    const uint32_t wordCount =
+        PSRAM_TEST_BUFFER_BYTES / sizeof(uint32_t);
 
     (void)argc;
     (void)argv;
 
-    printf("PSRAM memory-mapped destructive test: 0x%08lx-0x%08lx\n",
-           (unsigned long)PSRAM_BASE_ADDRESS,
-           (unsigned long)(PSRAM_BASE_ADDRESS + PSRAM_SIZE_BYTES - 1U));
+    testBuffer = EXT_MALLOC(PSRAM_TEST_BUFFER_BYTES);
+    psram = (volatile uint32_t *)testBuffer;
+    psramHalfWord = (volatile uint16_t *)testBuffer;
+    psramByte = (volatile uint8_t *)testBuffer;
+
+    printf("PSRAM allocated buffer test: 0x%08lx-0x%08lx\n",
+           (unsigned long)(uintptr_t)testBuffer,
+           (unsigned long)((uintptr_t)testBuffer
+                           + PSRAM_TEST_BUFFER_BYTES - 1U));
 
     for (uint32_t pass = 0U; pass < 2U; pass++) {
         for (uint32_t i = 0U; i < wordCount; i++) {
@@ -161,31 +181,36 @@ static void PsramTestFunc(int argc, char *argv[])
 
             if (actual != expected) {
                 printf("PSRAM FAIL: addr=0x%08lx expected=0x%08lx actual=0x%08lx\n",
-                       (unsigned long)(PSRAM_BASE_ADDRESS +
+                       (unsigned long)((uintptr_t)testBuffer +
                                        (i * sizeof(uint32_t))),
                        (unsigned long)expected, (unsigned long)actual);
-                return;
+                goto exit;
             }
         }
     }
 
-    PSRAM_MEMORY[0] = 0x5AU;
-    PSRAM_MEMORY[PSRAM_SIZE_BYTES - 1U] = 0xA5U;
+    psramByte[0] = 0x5AU;
+    psramByte[PSRAM_TEST_BUFFER_BYTES - 1U] = 0xA5U;
     psramHalfWord[1] = 0x3CC3U;
-    psramHalfWord[(PSRAM_SIZE_BYTES / sizeof(uint16_t)) - 2U] = 0xC33CU;
+    psramHalfWord[(PSRAM_TEST_BUFFER_BYTES / sizeof(uint16_t)) - 2U] =
+        0xC33CU;
     __DSB();
-    if ((PSRAM_MEMORY[0] != 0x5AU) ||
-            (PSRAM_MEMORY[PSRAM_SIZE_BYTES - 1U] != 0xA5U) ||
+    if ((psramByte[0] != 0x5AU) ||
+            (psramByte[PSRAM_TEST_BUFFER_BYTES - 1U] != 0xA5U) ||
             (psramHalfWord[1] != 0x3CC3U) ||
-            (psramHalfWord[(PSRAM_SIZE_BYTES / sizeof(uint16_t)) - 2U] !=
+            (psramHalfWord[(PSRAM_TEST_BUFFER_BYTES /
+                            sizeof(uint16_t)) - 2U] !=
              0xC33CU)) {
         printf("PSRAM FAIL: byte/half-word mapped access\n");
-        return;
+        goto exit;
     }
 
     printf("PSRAM PASS: %lu bytes verified\n",
-           (unsigned long)PSRAM_SIZE_BYTES);
-    PsramPerformanceTest(psram, wordCount);
+           (unsigned long)PSRAM_TEST_BUFFER_BYTES);
+    PsramPerformanceTest(psram, wordCount, PSRAM_TEST_BUFFER_BYTES);
+
+exit:
+    EXT_FREE(testBuffer);
 }
 
 static uint32_t PsramTestPattern(uint32_t wordIndex, uint32_t pass)
@@ -198,7 +223,8 @@ static uint32_t PsramTestPattern(uint32_t wordIndex, uint32_t pass)
 }
 
 static void PsramPerformanceTest(volatile uint32_t *psram,
-                                 uint32_t wordCount)
+                                 uint32_t wordCount,
+                                 uint32_t byteCount)
 {
     uint32_t startCycles;
     uint32_t elapsedCycles;
@@ -213,7 +239,7 @@ static void PsramPerformanceTest(volatile uint32_t *psram,
     }
     __DSB();
     elapsedCycles = DWT->CYCCNT - startCycles;
-    PsramPrintBandwidth("sequential write32", PSRAM_SIZE_BYTES,
+    PsramPrintBandwidth("sequential write32", byteCount,
                         elapsedCycles);
 
     startCycles = DWT->CYCCNT;
@@ -222,7 +248,7 @@ static void PsramPerformanceTest(volatile uint32_t *psram,
     }
     __DSB();
     elapsedCycles = DWT->CYCCNT - startCycles;
-    PsramPrintBandwidth("sequential read32", PSRAM_SIZE_BYTES,
+    PsramPrintBandwidth("sequential read32", byteCount,
                         elapsedCycles);
     printf("PSRAM benchmark checksum: 0x%08lx\n",
            (unsigned long)checksum);
