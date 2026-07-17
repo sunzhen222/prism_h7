@@ -7,8 +7,8 @@ SET build_simulator=false
 SET build_rebuild=false
 SET build_copy=false
 SET build_flash=false
-SET target_min_bytes=768000
-SET target_max_bytes=819200
+SET target_min_bytes=7680000
+SET target_max_bytes=8192000
 
 
 for %%i in (%*) do (
@@ -39,6 +39,8 @@ if "%build_rebuild%"=="true" (
 if not exist %BUILD_FOLDER% (
     mkdir %BUILD_FOLDER%
 )
+
+touch "%SCRIPT_DIR%\src\core\software_version.c"
 
 pushd %BUILD_FOLDER%
 

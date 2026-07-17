@@ -27,6 +27,9 @@ EndBSPDependencies */
 #include "usbd_msc_scsi.h"
 #include "usbd_msc.h"
 #include "usbd_msc_data.h"
+#include "user_fs.h"
+
+#define AUTO_REBOOT_AFTER_COPY_FILE
 
 
 /** @addtogroup STM32_USB_DEVICE_LIBRARY
@@ -125,6 +128,32 @@ int8_t SCSI_ProcessCmd(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *cmd)
     if (hmsc == NULL) {
         return -1;
     }
+#ifdef AUTO_REBOOT_AFTER_COPY_FILE
+    static uint8_t lastCommand[2] = {0U};
+
+    if ((cmd[0] == SCSI_TEST_UNIT_READY) &&
+            (lastCommand[0] == SCSI_TEST_UNIT_READY) &&
+            (lastCommand[1] == SCSI_WRITE10)) {
+        FIL file;
+        FRESULT result;
+        FSIZE_t fileSize;
+
+        FsMount();
+        result = f_open(&file, "0:update.bin", FA_OPEN_EXISTING | FA_READ);
+        if (result == FR_OK) {
+            fileSize = f_size(&file);
+            (void)f_close(&file);
+            printf("usb update file detected, size=%lu\n",
+                   (unsigned long)fileSize);
+            if (fileSize > 0U) {
+                NVIC_SystemReset();
+            }
+        }
+    }
+    lastCommand[1] = lastCommand[0];
+    lastCommand[0] = cmd[0];
+#endif
+
     switch (cmd[0]) {
     case SCSI_TEST_UNIT_READY:
         ret = SCSI_TestUnitReady(pdev, lun, cmd);
