@@ -8,43 +8,11 @@
 static ADC_HandleTypeDef hadc1;
 static ADC_HandleTypeDef hadc3;
 
-void HAL_ADC_MspInit(ADC_HandleTypeDef *hadc)
+void AdcInit(void)
 {
     GPIO_InitTypeDef gpioInit = {0};
     RCC_PeriphCLKInitTypeDef clockInit = {0};
 
-    if ((hadc->Instance != ADC1) && (hadc->Instance != ADC3)) {
-        return;
-    }
-
-    clockInit.PeriphClockSelection = RCC_PERIPHCLK_ADC;
-    clockInit.PLL2.PLL2M = 1;
-    clockInit.PLL2.PLL2N = 45;
-    clockInit.PLL2.PLL2P = 2;
-    clockInit.PLL2.PLL2Q = 2;
-    clockInit.PLL2.PLL2R = 2;
-    clockInit.PLL2.PLL2RGE = RCC_PLL2VCIRANGE_3;
-    clockInit.PLL2.PLL2VCOSEL = RCC_PLL2VCOWIDE;
-    clockInit.PLL2.PLL2FRACN = 0;
-    clockInit.AdcClockSelection = RCC_ADCCLKSOURCE_PLL2;
-    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
-
-    if (hadc->Instance == ADC3) {
-        __HAL_RCC_ADC3_CLK_ENABLE();
-        return;
-    }
-
-    __HAL_RCC_ADC12_CLK_ENABLE();
-    __HAL_RCC_GPIOB_CLK_ENABLE();
-    /* PB1 is ADC1_INP5 and carries the HW_VER resistor-divider voltage. */
-    gpioInit.Pin = GPIO_PIN_1;
-    gpioInit.Mode = GPIO_MODE_ANALOG;
-    gpioInit.Pull = GPIO_NOPULL;
-    HAL_GPIO_Init(GPIOB, &gpioInit);
-}
-
-void AdcInit(void)
-{
     hadc1.Instance = ADC1;
     hadc1.Init.ClockPrescaler = ADC_CLOCK_ASYNC_DIV4;
     hadc1.Init.Resolution = ADC_RESOLUTION_12B;
@@ -60,9 +28,6 @@ void AdcInit(void)
     hadc1.Init.Overrun = ADC_OVR_DATA_PRESERVED;
     hadc1.Init.LeftBitShift = ADC_LEFTBITSHIFT_NONE;
     hadc1.Init.OversamplingMode = DISABLE;
-    ASSERT(HAL_ADC_Init(&hadc1) == HAL_OK);
-    ASSERT(HAL_ADCEx_Calibration_Start(&hadc1, ADC_CALIB_OFFSET,
-                                       ADC_SINGLE_ENDED) == HAL_OK);
 
     hadc3.Instance = ADC3;
     hadc3.Init.ClockPrescaler = ADC_CLOCK_ASYNC_DIV4;
@@ -82,6 +47,31 @@ void AdcInit(void)
     hadc3.Init.Overrun = ADC_OVR_DATA_PRESERVED;
     hadc3.Init.LeftBitShift = ADC_LEFTBITSHIFT_NONE;
     hadc3.Init.OversamplingMode = DISABLE;
+
+    clockInit.PeriphClockSelection = RCC_PERIPHCLK_ADC;
+    clockInit.PLL2.PLL2M = 1;
+    clockInit.PLL2.PLL2N = 45;
+    clockInit.PLL2.PLL2P = 2;
+    clockInit.PLL2.PLL2Q = 2;
+    clockInit.PLL2.PLL2R = 2;
+    clockInit.PLL2.PLL2RGE = RCC_PLL2VCIRANGE_3;
+    clockInit.PLL2.PLL2VCOSEL = RCC_PLL2VCOWIDE;
+    clockInit.PLL2.PLL2FRACN = 0;
+    clockInit.AdcClockSelection = RCC_ADCCLKSOURCE_PLL2;
+    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+
+    __HAL_RCC_ADC12_CLK_ENABLE();
+    __HAL_RCC_ADC3_CLK_ENABLE();
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    /* PB1 is ADC1_INP5 and carries the HW_VER resistor-divider voltage. */
+    gpioInit.Pin = GPIO_PIN_1;
+    gpioInit.Mode = GPIO_MODE_ANALOG;
+    gpioInit.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init(GPIOB, &gpioInit);
+
+    ASSERT(HAL_ADC_Init(&hadc1) == HAL_OK);
+    ASSERT(HAL_ADCEx_Calibration_Start(&hadc1, ADC_CALIB_OFFSET,
+                                       ADC_SINGLE_ENDED) == HAL_OK);
     ASSERT(HAL_ADC_Init(&hadc3) == HAL_OK);
     ASSERT(HAL_ADCEx_Calibration_Start(&hadc3, ADC_CALIB_OFFSET,
                                        ADC_SINGLE_ENDED) == HAL_OK);

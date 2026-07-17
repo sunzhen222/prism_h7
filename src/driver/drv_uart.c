@@ -13,46 +13,6 @@ static uint8_t g_uart1RxByte;
 static void Usart1Init(void);
 static void Uart4Init(void);
 
-void HAL_UART_MspInit(UART_HandleTypeDef *uart)
-{
-    GPIO_InitTypeDef gpioInit = {0};
-    RCC_PeriphCLKInitTypeDef clockInit = {0};
-
-    if (uart->Instance == UART4) {
-        clockInit.PeriphClockSelection = RCC_PERIPHCLK_UART4;
-        clockInit.Usart234578ClockSelection =
-            RCC_USART234578CLKSOURCE_D2PCLK1;
-        ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
-
-        __HAL_RCC_UART4_CLK_ENABLE();
-        __HAL_RCC_GPIOB_CLK_ENABLE();
-
-        gpioInit.Pin = GPIO_PIN_8 | GPIO_PIN_9;
-        gpioInit.Mode = GPIO_MODE_AF_PP;
-        gpioInit.Pull = GPIO_NOPULL;
-        gpioInit.Speed = GPIO_SPEED_FREQ_LOW;
-        gpioInit.Alternate = GPIO_AF8_UART4;
-        HAL_GPIO_Init(GPIOB, &gpioInit);
-    } else if (uart->Instance == USART1) {
-        clockInit.PeriphClockSelection = RCC_PERIPHCLK_USART1;
-        clockInit.Usart16ClockSelection = RCC_USART16910CLKSOURCE_D2PCLK2;
-        ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
-
-        __HAL_RCC_USART1_CLK_ENABLE();
-        __HAL_RCC_GPIOB_CLK_ENABLE();
-
-        gpioInit.Pin = GPIO_PIN_14 | GPIO_PIN_15;
-        gpioInit.Mode = GPIO_MODE_AF_PP;
-        gpioInit.Pull = GPIO_NOPULL;
-        gpioInit.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-        gpioInit.Alternate = GPIO_AF4_USART1;
-        HAL_GPIO_Init(GPIOB, &gpioInit);
-
-        HAL_NVIC_SetPriority(USART1_IRQn, 5, 0);
-        HAL_NVIC_EnableIRQ(USART1_IRQn);
-    }
-}
-
 void UartInit(void)
 {
     Usart1Init();
@@ -66,6 +26,9 @@ void UartStart(void)
 
 static void Usart1Init(void)
 {
+    GPIO_InitTypeDef gpioInit = {0};
+    RCC_PeriphCLKInitTypeDef clockInit = {0};
+
     huart1.Instance = USART1;
     huart1.Init.BaudRate = 921600;
     huart1.Init.WordLength = UART_WORDLENGTH_8B;
@@ -77,6 +40,24 @@ static void Usart1Init(void)
     huart1.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
     huart1.Init.ClockPrescaler = UART_PRESCALER_DIV1;
     huart1.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
+
+    clockInit.PeriphClockSelection = RCC_PERIPHCLK_USART1;
+    clockInit.Usart16ClockSelection = RCC_USART16910CLKSOURCE_D2PCLK2;
+    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+
+    __HAL_RCC_USART1_CLK_ENABLE();
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+
+    gpioInit.Pin = GPIO_PIN_14 | GPIO_PIN_15;
+    gpioInit.Mode = GPIO_MODE_AF_PP;
+    gpioInit.Pull = GPIO_NOPULL;
+    gpioInit.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    gpioInit.Alternate = GPIO_AF4_USART1;
+    HAL_GPIO_Init(GPIOB, &gpioInit);
+
+    HAL_NVIC_SetPriority(USART1_IRQn, 5, 0);
+    HAL_NVIC_EnableIRQ(USART1_IRQn);
+
     ASSERT(HAL_UART_Init(&huart1) == HAL_OK);
     ASSERT(HAL_UARTEx_SetTxFifoThreshold(&huart1,
                                          UART_TXFIFO_THRESHOLD_1_8) == HAL_OK);
@@ -87,6 +68,9 @@ static void Usart1Init(void)
 
 static void Uart4Init(void)
 {
+    GPIO_InitTypeDef gpioInit = {0};
+    RCC_PeriphCLKInitTypeDef clockInit = {0};
+
     huart4.Instance = UART4;
     huart4.Init.BaudRate = 115200;
     huart4.Init.WordLength = UART_WORDLENGTH_8B;
@@ -98,6 +82,22 @@ static void Uart4Init(void)
     huart4.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
     huart4.Init.ClockPrescaler = UART_PRESCALER_DIV1;
     huart4.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
+
+    clockInit.PeriphClockSelection = RCC_PERIPHCLK_UART4;
+    clockInit.Usart234578ClockSelection =
+        RCC_USART234578CLKSOURCE_D2PCLK1;
+    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+
+    __HAL_RCC_UART4_CLK_ENABLE();
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+
+    gpioInit.Pin = GPIO_PIN_8 | GPIO_PIN_9;
+    gpioInit.Mode = GPIO_MODE_AF_PP;
+    gpioInit.Pull = GPIO_NOPULL;
+    gpioInit.Speed = GPIO_SPEED_FREQ_LOW;
+    gpioInit.Alternate = GPIO_AF8_UART4;
+    HAL_GPIO_Init(GPIOB, &gpioInit);
+
     ASSERT(HAL_UART_Init(&huart4) == HAL_OK);
     ASSERT(HAL_UARTEx_SetTxFifoThreshold(&huart4,
                                          UART_TXFIFO_THRESHOLD_1_8) == HAL_OK);

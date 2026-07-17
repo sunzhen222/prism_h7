@@ -8,14 +8,19 @@ OSPI_HandleTypeDef hospi2;
 
 static void QspiManagerConfig(void);
 
-void HAL_OSPI_MspInit(OSPI_HandleTypeDef *ospi)
+bool QspiInit(OSPI_HandleTypeDef *ospi, OCTOSPI_TypeDef *instance,
+              const OSPI_InitTypeDef *config)
 {
     GPIO_InitTypeDef gpioInit = {0};
     RCC_PeriphCLKInitTypeDef clockInit = {0};
 
-    if ((ospi->Instance != OCTOSPI1) && (ospi->Instance != OCTOSPI2)) {
-        return;
+    if ((ospi == NULL) || (config == NULL) ||
+            ((instance != OCTOSPI1) && (instance != OCTOSPI2))) {
+        return false;
     }
+
+    ospi->Instance = instance;
+    ospi->Init = *config;
 
     clockInit.PeriphClockSelection = RCC_PERIPHCLK_OSPI;
     clockInit.OspiClockSelection = RCC_OSPICLKSOURCE_D1HCLK;
@@ -67,18 +72,7 @@ void HAL_OSPI_MspInit(OSPI_HandleTypeDef *ospi)
         gpioInit.Alternate = GPIO_AF3_OCTOSPIM_P2;
         HAL_GPIO_Init(GPIOG, &gpioInit);
     }
-}
 
-bool QspiInit(OSPI_HandleTypeDef *ospi, OCTOSPI_TypeDef *instance,
-              const OSPI_InitTypeDef *config)
-{
-    if ((ospi == NULL) || (config == NULL) ||
-            ((instance != OCTOSPI1) && (instance != OCTOSPI2))) {
-        return false;
-    }
-
-    ospi->Instance = instance;
-    ospi->Init = *config;
     if (HAL_OSPI_Init(ospi) != HAL_OK) {
         return false;
     }

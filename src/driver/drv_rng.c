@@ -8,24 +8,18 @@
 
 static RNG_HandleTypeDef g_rng;
 
-void HAL_RNG_MspInit(RNG_HandleTypeDef *rng)
+void RngInit(void)
 {
     RCC_PeriphCLKInitTypeDef clockInit = {0};
 
-    if (rng->Instance != RNG) {
-        return;
-    }
+    g_rng.Instance = RNG;
+    g_rng.Init.ClockErrorDetection = RNG_CED_ENABLE;
 
     clockInit.PeriphClockSelection = RCC_PERIPHCLK_RNG;
     clockInit.RngClockSelection = RCC_RNGCLKSOURCE_HSI48;
     ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
     __HAL_RCC_RNG_CLK_ENABLE();
-}
 
-void RngInit(void)
-{
-    g_rng.Instance = RNG;
-    g_rng.Init.ClockErrorDetection = RNG_CED_ENABLE;
     ASSERT(HAL_RNG_Init(&g_rng) == HAL_OK);
 }
 

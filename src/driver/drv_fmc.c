@@ -5,51 +5,10 @@
 
 SRAM_HandleTypeDef hsram1;
 
-void HAL_SRAM_MspInit(SRAM_HandleTypeDef *sram)
-{
-    static uint32_t initialized;
-    GPIO_InitTypeDef gpioInit = {0};
-    RCC_PeriphCLKInitTypeDef clockInit = {0};
-
-    (void)sram;
-    if (initialized != 0U) {
-        return;
-    }
-    initialized = 1U;
-
-    clockInit.PeriphClockSelection = RCC_PERIPHCLK_FMC;
-    clockInit.FmcClockSelection = RCC_FMCCLKSOURCE_D1HCLK;
-    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
-
-    __HAL_RCC_FMC_CLK_ENABLE();
-    __HAL_RCC_GPIOC_CLK_ENABLE();
-    __HAL_RCC_GPIOD_CLK_ENABLE();
-    __HAL_RCC_GPIOE_CLK_ENABLE();
-
-    gpioInit.Pin = GPIO_PIN_0;
-    gpioInit.Mode = GPIO_MODE_AF_PP;
-    gpioInit.Pull = GPIO_NOPULL;
-    gpioInit.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-    gpioInit.Alternate = GPIO_AF1_FMC;
-    HAL_GPIO_Init(GPIOC, &gpioInit);
-
-    gpioInit.Pin = GPIO_PIN_7 | GPIO_PIN_8 | GPIO_PIN_9 | GPIO_PIN_10
-                   | GPIO_PIN_11 | GPIO_PIN_12 | GPIO_PIN_13 | GPIO_PIN_14;
-    gpioInit.Alternate = GPIO_AF12_FMC;
-    HAL_GPIO_Init(GPIOE, &gpioInit);
-
-    gpioInit.Pin = GPIO_PIN_8 | GPIO_PIN_9 | GPIO_PIN_10 | GPIO_PIN_11
-                   | GPIO_PIN_14 | GPIO_PIN_15 | GPIO_PIN_0 | GPIO_PIN_1
-                   | GPIO_PIN_4 | GPIO_PIN_5;
-    HAL_GPIO_Init(GPIOD, &gpioInit);
-
-    gpioInit.Pin = GPIO_PIN_7;
-    gpioInit.Alternate = GPIO_AF9_FMC;
-    HAL_GPIO_Init(GPIOC, &gpioInit);
-}
-
 void FmcInit(void)
 {
+    GPIO_InitTypeDef gpioInit = {0};
+    RCC_PeriphCLKInitTypeDef clockInit = {0};
     FMC_NORSRAM_TimingTypeDef readTiming = {0};
     FMC_NORSRAM_TimingTypeDef writeTiming = {0};
 
@@ -90,6 +49,36 @@ void FmcInit(void)
     writeTiming.CLKDivision = 16;
     writeTiming.DataLatency = 17;
     writeTiming.AccessMode = FMC_ACCESS_MODE_A;
+
+    clockInit.PeriphClockSelection = RCC_PERIPHCLK_FMC;
+    clockInit.FmcClockSelection = RCC_FMCCLKSOURCE_D1HCLK;
+    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+
+    __HAL_RCC_FMC_CLK_ENABLE();
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+    __HAL_RCC_GPIOD_CLK_ENABLE();
+    __HAL_RCC_GPIOE_CLK_ENABLE();
+
+    gpioInit.Pin = GPIO_PIN_0;
+    gpioInit.Mode = GPIO_MODE_AF_PP;
+    gpioInit.Pull = GPIO_NOPULL;
+    gpioInit.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    gpioInit.Alternate = GPIO_AF1_FMC;
+    HAL_GPIO_Init(GPIOC, &gpioInit);
+
+    gpioInit.Pin = GPIO_PIN_7 | GPIO_PIN_8 | GPIO_PIN_9 | GPIO_PIN_10
+                   | GPIO_PIN_11 | GPIO_PIN_12 | GPIO_PIN_13 | GPIO_PIN_14;
+    gpioInit.Alternate = GPIO_AF12_FMC;
+    HAL_GPIO_Init(GPIOE, &gpioInit);
+
+    gpioInit.Pin = GPIO_PIN_8 | GPIO_PIN_9 | GPIO_PIN_10 | GPIO_PIN_11
+                   | GPIO_PIN_14 | GPIO_PIN_15 | GPIO_PIN_0 | GPIO_PIN_1
+                   | GPIO_PIN_4 | GPIO_PIN_5;
+    HAL_GPIO_Init(GPIOD, &gpioInit);
+
+    gpioInit.Pin = GPIO_PIN_7;
+    gpioInit.Alternate = GPIO_AF9_FMC;
+    HAL_GPIO_Init(GPIOC, &gpioInit);
 
     ASSERT(HAL_SRAM_Init(&hsram1, &readTiming, &writeTiming) == HAL_OK);
 }

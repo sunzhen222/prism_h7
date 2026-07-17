@@ -81,12 +81,6 @@ void PrintSystemInfo(void)
     PrintLastResetReason();
 }
 
-void HAL_MspInit(void)
-{
-    __HAL_RCC_SYSCFG_CLK_ENABLE();
-    HAL_NVIC_SetPriority(PendSV_IRQn, 15, 0);
-}
-
 void MpuConfig(void)
 {
     MPU_Region_InitTypeDef MPU_InitStruct = {0};
@@ -197,4 +191,7 @@ void SystemClockConfig(void)
     ASSERT(HAL_RCC_ClockConfig(&RCC_ClkInitStruct,
                                FLASH_LATENCY_2) == HAL_OK);
     HAL_RCC_MCOConfig(RCC_MCO1, RCC_MCO1SOURCE_HSI48, RCC_MCODIV_2);
+
+    __HAL_RCC_SYSCFG_CLK_ENABLE();
+    HAL_NVIC_SetPriority(PendSV_IRQn, 15, 0);
 }
