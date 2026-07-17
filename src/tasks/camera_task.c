@@ -54,6 +54,11 @@ void CreateCameraTask(void)
     ASSERT(g_cameraTaskId != NULL);
 }
 
+/*
+ * TODO: Optimize the live frame path later. PSRAM byte swapping costs about
+ * 121 ms, while DCMI frame synchronization and snapshot capture cost about
+ * 37 ms and 82 ms per frame.
+ */
 static void CameraTask(void *argument)
 {
     uint16_t *frameBuffer = CAMERA_FRAME_BUFFER;
