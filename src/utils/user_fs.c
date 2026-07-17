@@ -3,14 +3,18 @@
 #include "stdio.h"
 #include "md5.h"
 #include "string.h"
+#include "drv_sd.h"
 #include "user_memory.h"
 
 #define FS_MKFS_WORKBUF_SIZE 4096U
 
+static FATFS g_spiFlashFs;
+static FATFS g_sdFs;
+static bool g_sdMounted;
+
 void FsMount(void)
 {
     FRESULT res;
-    static FATFS g_spiFlashFs;
     uint8_t *mkfsWorkBuf = NULL;
     MKFS_PARM mkfsOpt = {0};
 
@@ -46,6 +50,88 @@ void FsMount(void)
     if (res != FR_OK) {
         printf("f_mount err=%d\n", res);
     }
+}
+
+bool FsSdMount(void)
+{
+    FRESULT res;
+
+    if (!SdIsReady()) {
+        g_sdMounted = false;
+        return false;
+    }
+
+    res = f_mount(&g_sdFs, "1:", 1);
+    if (res != FR_OK) {
+        g_sdMounted = false;
+        printf("sd filesystem mount failed, error=%u\n", (unsigned int)res);
+        return false;
+    }
+
+    g_sdMounted = true;
+    printf("sd filesystem mounted\n");
+    return true;
+}
+
+void FsSdUnmount(void)
+{
+    FRESULT res = f_mount(NULL, "1:", 0);
+
+    g_sdMounted = false;
+    if (res == FR_OK) {
+        printf("sd filesystem unmounted\n");
+    } else {
+        printf("sd filesystem unmount failed, error=%u\n", (unsigned int)res);
+    }
+}
+
+bool FsSdIsMounted(void)
+{
+    return g_sdMounted && SdIsReady();
+}
+
+bool FsSdListRoot(void)
+{
+    DIR dir;
+    FILINFO fileInfo;
+    FRESULT res;
+    uint32_t entryCount = 0U;
+
+    if (!FsSdIsMounted()) {
+        printf("sd ls failed: filesystem not mounted\n");
+        return false;
+    }
+
+    res = f_opendir(&dir, "1:/");
+    if (res != FR_OK) {
+        printf("sd ls failed, error=%u\n", (unsigned int)res);
+        return false;
+    }
+
+    printf("sd root directory:\n");
+    for (;;) {
+        res = f_readdir(&dir, &fileInfo);
+        if ((res != FR_OK) || (fileInfo.fname[0] == '\0')) {
+            break;
+        }
+
+        if ((fileInfo.fattrib & AM_DIR) != 0U) {
+            printf("  dir  %s/\n", fileInfo.fname);
+        } else {
+            printf("  file %-32s %lu bytes\n", fileInfo.fname,
+                   (unsigned long)fileInfo.fsize);
+        }
+        entryCount++;
+    }
+
+    (void)f_closedir(&dir);
+    if (res != FR_OK) {
+        printf("sd ls failed while reading, error=%u\n", (unsigned int)res);
+        return false;
+    }
+
+    printf("sd root entries=%lu\n", (unsigned long)entryCount);
+    return true;
 }
 
 

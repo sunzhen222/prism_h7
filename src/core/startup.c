@@ -14,10 +14,12 @@
 #include "drv_lcd.h"
 #include "drv_psram.h"
 #include "drv_rng.h"
+#include "drv_sd.h"
 #include "drv_sys.h"
 #include "drv_uart.h"
 #include "hardware_version.h"
 #include "software_version.h"
+#include "sd_task.h"
 #include "test_task.h"
 #include "touch_task.h"
 #include "usb_task.h"
@@ -41,10 +43,13 @@ void Startup(void)
     RngInit();
     FlashInit();
     FsMount();
+    SdInit();
+    (void)FsSdMount();
     PsramInit();
     UserMsgInit();
 
     CreateCmdTask();
+    CreateSdTask();
     UartStart();
     CreateTestTask();
     CreateTouchTask();

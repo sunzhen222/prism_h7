@@ -10,8 +10,13 @@
 
 #include "stdint.h"
 #include "ff.h"
+#include <stdbool.h>
 
 void FsMount(void);
+bool FsSdMount(void);
+void FsSdUnmount(void);
+bool FsSdIsMounted(void);
+bool FsSdListRoot(void);
 int32_t FsFileLoad(const char *path, uint32_t offset, void *data, uint32_t size);
 int32_t FsFileSave(const char *path, const void *data, uint32_t size);
 int32_t FsFileAppend(const char *path, const void *data, uint32_t size);
