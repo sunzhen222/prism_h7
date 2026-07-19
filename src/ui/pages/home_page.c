@@ -1,0 +1,103 @@
+#include "page.h"
+
+#include <stdio.h>
+
+#include "images_declare.h"
+#include "pages_declare.h"
+#include "user_memory.h"
+#include "user_utils.h"
+
+typedef struct {
+    lv_obj_t *imageTitle;
+    lv_obj_t *buttonLoraChat;
+    lv_obj_t *buttonMqttChat;
+    lv_obj_t *buttonSystem;
+} HomePageValues_t;
+
+static void HomePageInit(void);
+static void HomePageDeinit(void);
+static void HomePageMsgHandler(uint32_t code, void *data, uint32_t dataLen);
+static void HomePageButtonEventHandler(lv_event_t *event);
+
+Page_t g_homePage = {
+    .init = HomePageInit,
+    .deinit = HomePageDeinit,
+    .msgHandler = HomePageMsgHandler,
+    .fullScreen = false,
+};
+
+static void HomePageInit(void)
+{
+    HomePageValues_t *values = SRAM_MALLOC(sizeof(HomePageValues_t));
+    lv_obj_t *label;
+
+    lv_obj_set_user_data(GetPageBackground(), values);
+
+    values->imageTitle = lv_image_create(GetPageBackground());
+    lv_image_set_src(values->imageTitle, &cipher_node_touch_logo);
+    lv_obj_align(values->imageTitle, LV_ALIGN_TOP_MID, 0, 24);
+
+    values->buttonLoraChat = lv_button_create(GetPageBackground());
+    lv_obj_set_size(values->buttonLoraChat, 110, 70);
+    lv_obj_align(values->buttonLoraChat, LV_ALIGN_TOP_LEFT, 35, 180);
+    label = lv_label_create(values->buttonLoraChat);
+    lv_label_set_text(label, "LoRa Chat");
+    lv_obj_center(label);
+    lv_obj_add_event_cb(values->buttonLoraChat,
+                        HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
+
+    values->buttonMqttChat = lv_button_create(GetPageBackground());
+    lv_obj_set_size(values->buttonMqttChat, 110, 70);
+    lv_obj_align(values->buttonMqttChat, LV_ALIGN_TOP_RIGHT, -35, 180);
+    label = lv_label_create(values->buttonMqttChat);
+    lv_label_set_text(label, "MQTT Chat");
+    lv_obj_center(label);
+    lv_obj_add_event_cb(values->buttonMqttChat,
+                        HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
+
+    values->buttonSystem = lv_button_create(GetPageBackground());
+    lv_obj_set_size(values->buttonSystem, 110, 70);
+    lv_obj_align(values->buttonSystem, LV_ALIGN_TOP_MID, 0, 280);
+    label = lv_label_create(values->buttonSystem);
+    lv_label_set_text(label, "System");
+    lv_obj_center(label);
+    lv_obj_add_event_cb(values->buttonSystem,
+                        HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
+}
+
+static void HomePageDeinit(void)
+{
+    HomePageValues_t *values = lv_obj_get_user_data(GetPageBackground());
+
+    SRAM_FREE(values);
+}
+
+static void HomePageMsgHandler(uint32_t code, void *data, uint32_t dataLen)
+{
+    UNUSED(code);
+    UNUSED(data);
+    UNUSED(dataLen);
+}
+
+static void HomePageButtonEventHandler(lv_event_t *event)
+{
+    HomePageValues_t *values;
+    lv_obj_t *button;
+
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED) {
+        return;
+    }
+
+    button = lv_event_get_target(event);
+    values = lv_obj_get_user_data(GetPageBackground());
+    if (button == values->buttonLoraChat) {
+        printf("lora chat button pressed\n");
+        EnterNewPage(&g_loraChatPage);
+    } else if (button == values->buttonMqttChat) {
+        printf("mqtt chat button pressed\n");
+        EnterNewPage(&g_mqttChatPage);
+    } else if (button == values->buttonSystem) {
+        printf("system button pressed\n");
+        EnterNewPage(&g_systemPage);
+    }
+}

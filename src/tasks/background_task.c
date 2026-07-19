@@ -1,0 +1,186 @@
+#include "background_task.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "at_command.h"
+#include "cmsis_os2.h"
+#include "drv_power_switch.h"
+#include "lock_screen.h"
+#include "lora.h"
+#include "mqtt_chat.h"
+#include "ui_msg.h"
+#include "user_assert.h"
+#include "user_memory.h"
+#include "user_msg.h"
+#include "wifi_connect.h"
+
+typedef struct {
+    BackgroundAsyncFunc_t func;
+    void *inData;
+    uint32_t inDataLen;
+    uint32_t delay;
+    osTimerId_t timer;
+} BackgroundAsync_t;
+
+static void BackgroundTask(void *argument);
+static void SecondTickTimerFunc(void *argument);
+static void AsyncTimerFunc(void *argument);
+static void RefreshWifiStatus(void);
+static void ProcessWifiInput(void);
+
+static osThreadId_t g_backgroundTaskId;
+static osTimerId_t g_secondTickTimerId;
+
+void CreateBackgroundTask(void)
+{
+    const osThreadAttr_t backgroundTaskAttributes = {
+        .name = "BackgroundTask",
+        .stack_size = 12 * 1024,
+        .priority = osPriorityNormal,
+    };
+
+    g_backgroundTaskId = osThreadNew(BackgroundTask, NULL,
+                                     &backgroundTaskAttributes);
+    ASSERT(g_backgroundTaskId != NULL);
+
+    g_secondTickTimerId = osTimerNew(SecondTickTimerFunc, osTimerPeriodic,
+                                     NULL, NULL);
+    ASSERT(g_secondTickTimerId != NULL);
+    ASSERT(osTimerStart(g_secondTickTimerId, 1000) == osOK);
+}
+
+void AsyncExecute(BackgroundAsyncFunc_t func, const void *inData,
+                  uint32_t inDataLen, uint32_t delay)
+{
+    BackgroundAsync_t *async = SRAM_MALLOC(sizeof(BackgroundAsync_t));
+
+    memset(async, 0, sizeof(BackgroundAsync_t));
+    async->func = func;
+    if (inDataLen > 0) {
+        async->inData = SRAM_MALLOC(inDataLen);
+        memcpy(async->inData, inData, inDataLen);
+        async->inDataLen = inDataLen;
+    }
+    async->delay = delay;
+    async->timer = osTimerNew(AsyncTimerFunc, osTimerOnce, async, NULL);
+    ASSERT(async->timer != NULL);
+    ASSERT(osTimerStart(async->timer, delay > 0 ? delay : 1) == osOK);
+}
+
+bool InBackgroundTask(void)
+{
+    return osThreadGetId() == g_backgroundTaskId;
+}
+
+static void BackgroundTask(void *argument)
+{
+    Message_t message;
+
+    (void)argument;
+    printf("device started\n");
+    PowerSwitchSetWifi(true);
+    osDelay(2000);
+    AtCommandLock();
+    SendAtCommand("ATE0");
+    AtCommandUnlock();
+    LockScreenInit();
+
+    for (;;) {
+        if (osMessageQueueGet(g_backgroundQueue, &message, NULL,
+                              osWaitForever) != osOK) {
+            continue;
+        }
+
+        switch (message.id) {
+        case BACKGROUND_MSG_SECOND:
+            RefreshWifiStatus();
+            ProcessWifiInput();
+            break;
+
+        case BACKGROUND_MSG_LORA_IRQ:
+            LoraIrqHandler();
+            break;
+
+        case BACKGROUND_MSG_EXECUTE: {
+            BackgroundAsync_t *async = (BackgroundAsync_t *)message.buffer;
+
+            if ((async != NULL) && (message.length == sizeof(*async)) &&
+                    (async->func != NULL)) {
+                async->func(async->inData, async->inDataLen);
+                SRAM_FREE(async->inData);
+                async->inData = NULL;
+            }
+            break;
+        }
+
+        case BACKGROUND_MSG_AT_COMMAND:
+            ProcessAtCommand();
+            break;
+
+        case BACKGROUND_MSG_LOCK_SCREEN:
+            LockScreen();
+            break;
+
+        case BACKGROUND_MSG_UNLOCK_SCREEN:
+            UnlockScreen();
+            break;
+
+        default:
+            break;
+        }
+
+        SRAM_FREE(message.buffer);
+    }
+}
+
+static void SecondTickTimerFunc(void *argument)
+{
+    (void)argument;
+    (void)PubValueMsg(BACKGROUND_MSG_SECOND, 0);
+}
+
+static void AsyncTimerFunc(void *argument)
+{
+    BackgroundAsync_t *async = argument;
+
+    (void)PubBufferMsg(BACKGROUND_MSG_EXECUTE, async, sizeof(*async));
+    (void)osTimerDelete(async->timer);
+    SRAM_FREE(async);
+}
+
+static void RefreshWifiStatus(void)
+{
+    static uint32_t refreshTick;
+    UiMsgWifiStatus_t wifiStatus = {0};
+    WifiConnectInfo_t info = {0};
+
+    refreshTick++;
+    if ((refreshTick % 10) != 0) {
+        return;
+    }
+
+    if (GetWifiConnectInfo(&info) && info.connected) {
+        wifiStatus.connected = true;
+        if (!GetWifiRssi(&wifiStatus.rssi)) {
+            wifiStatus.rssi = -127;
+        }
+    } else {
+        wifiStatus.connected = false;
+        wifiStatus.rssi = -127;
+    }
+    SendUiMsg(UI_MSG_CODE_WIFI, &wifiStatus, sizeof(wifiStatus));
+}
+
+static void ProcessWifiInput(void)
+{
+    char received[AT_COMMAND_MAX_LENGTH];
+
+    AtCommandLock();
+    while (HasReceivedAtCommandData() &&
+            GetReceivedAtCommand(received, 100)) {
+        printf("wifi received:%s", received);
+        (void)ProcessMqttChatAtCommand(received);
+    }
+    AtCommandUnlock();
+}

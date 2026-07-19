@@ -891,6 +891,7 @@
 
 /** A theme designed for monochrome displays */
 #define LV_USE_THEME_MONO 1
+#define LV_USE_THEME_POCKET 1
 
 /*==================
  * LAYOUTS
@@ -1467,7 +1468,7 @@
 
 #if LV_BUILD_DEMOS
 /** Show some widgets. This might be required to increase `LV_MEM_SIZE`. */
-#define LV_USE_DEMO_WIDGETS 1
+#define LV_USE_DEMO_WIDGETS 0
 
 /** Demonstrate usage of encoder and keyboard. */
 #define LV_USE_DEMO_KEYPAD_AND_ENCODER 0

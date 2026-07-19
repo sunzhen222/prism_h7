@@ -1,7 +1,9 @@
 #include "touch_task.h"
 
 #include "cmsis_os2.h"
+#include "lock_screen.h"
 #include "user_assert.h"
+#include "user_msg.h"
 
 static void TouchTask(void *argument);
 static void TouchIntHandler(void);
@@ -43,6 +45,10 @@ static void TouchTask(void *argument)
         TouchStatus_t status = g_touchStatus;
 
         waitTime = g_touchStatus.touch ? 1000U : osWaitForever;
+        ClearLockScreenTime();
+        if (IsScreenLocked()) {
+            (void)PubValueMsg(BACKGROUND_MSG_UNLOCK_SCREEN, 0);
+        }
         (void)osSemaphoreAcquire(g_touchSemaphore, waitTime);
 
         if (TouchGetStatus(&status) == 0) {

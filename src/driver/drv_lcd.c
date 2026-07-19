@@ -123,16 +123,21 @@ void LcdClose(void)
 {
     LcdSetBacklightDuty(0U);
 
-    if (g_lcdIsOpen) {
-        LcdWriteCommand(0x28U);
-        HAL_Delay(20U);
-        LcdWriteCommand(0x10U);
-        HAL_Delay(120U);
+    if (!g_lcdIsOpen) {
+        return;
     }
+
+    g_lcdIsOpen = false;
+    while (HAL_MDMA_GetState(&g_lcdDma) == HAL_MDMA_STATE_BUSY) {
+        osDelay(1);
+    }
+    LcdWriteCommand(0x28U);
+    HAL_Delay(20U);
+    LcdWriteCommand(0x10U);
+    HAL_Delay(120U);
 
     HAL_GPIO_WritePin(LCD_RESET_GPIO, LCD_RESET_PIN, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(LCD_POWER_GPIO, LCD_POWER_PIN, GPIO_PIN_RESET);
-    g_lcdIsOpen = false;
 }
 
 bool LcdIsOpen(void)

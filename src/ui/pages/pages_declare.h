@@ -1,0 +1,14 @@
+#ifndef _PAGES_DECLARE_H
+#define _PAGES_DECLARE_H
+
+extern Page_t g_homePage;
+extern Page_t g_systemPage;
+extern Page_t g_lcdSettingsPage;
+extern Page_t g_aboutPage;
+extern Page_t g_loraChatPage;
+extern Page_t g_mqttChatPage;
+extern Page_t g_loraChatSettingsPage;
+extern Page_t g_mqttChatSettingsPage;
+extern Page_t g_wifiPage;
+
+#endif

@@ -1,13 +1,19 @@
 #include "ui_task.h"
 
 #include "cmsis_os2.h"
+#include "device_settings.h"
+#include "drv_lcd.h"
 #include "lv_port_disp.h"
 #include "lv_port_indev.h"
-#include "lvgl.h"
+#include "lv_theme_pocket.h"
+#include "page.h"
+#include "pages_declare.h"
+#include "status_bar.h"
 #include "user_assert.h"
-#include "widgets/lv_demo_widgets.h"
+#include "user_memory.h"
+#include "user_msg.h"
 
-#define LVGL_TICK_PERIOD_MS 5U
+#define LVGL_TICK_PERIOD_MS 5
 
 static void UiTask(void *argument);
 static void LvglTickTimer(void *argument);
@@ -19,7 +25,7 @@ void CreateUiTask(void)
 {
     const osThreadAttr_t uiTaskAttributes = {
         .name = "UiTask",
-        .stack_size = 16U * 1024U,
+        .stack_size = 16 * 1024,
         .priority = osPriorityHigh,
     };
 
@@ -33,22 +39,61 @@ void CreateUiTask(void)
 
 static void UiTask(void *argument)
 {
+    Message_t message;
+    lv_display_t *display;
+    lv_theme_t *theme;
+    uint32_t startTick = 0;
+
     (void)argument;
 
     lv_init();
     LvPortDispInit();
     LvPortIndevInit();
-    lv_demo_widgets();
+    display = lv_display_get_default();
+    theme = lv_theme_pocket_init(display);
+    lv_display_set_theme(display, theme);
+
+    CreateStatusBar();
+    EnterNewPage(&g_homePage);
+    SetLcdBackLight(0);
 
     for (;;) {
-        uint32_t delay = lv_timer_handler();
+        if (osMessageQueueGet(g_uiQueue, &message, NULL, 10) == osOK) {
+            switch (message.id) {
+            case UI_MSG_USER_EVENT:
+                HandleCurrentPageMsg(message.value, message.buffer,
+                                     message.length);
+                HandleStatusBarMsg(message.value, message.buffer,
+                                   message.length);
+                break;
 
-        if (delay < 1U) {
-            delay = 1U;
-        } else if (delay > 20U) {
-            delay = 20U;
+            case UI_MSG_HOME:
+                BackToRootPage();
+                break;
+
+            case UI_MSG_REFRESH:
+                lv_obj_invalidate(lv_screen_active());
+                lv_refr_now(display);
+                break;
+
+            case UI_MSG_RELOAD_THEME:
+                theme = lv_theme_pocket_init(display);
+                lv_display_set_theme(display, theme);
+                break;
+
+            default:
+                break;
+            }
+            SRAM_FREE(message.buffer);
         }
-        osDelay(delay);
+
+        (void)lv_timer_handler();
+        if (startTick < 10) {
+            startTick++;
+            if (startTick == 10) {
+                SetLcdBackLight(DeviceSettingsGetBrightness());
+            }
+        }
     }
 }
 
