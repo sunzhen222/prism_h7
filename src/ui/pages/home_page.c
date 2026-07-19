@@ -11,6 +11,7 @@ typedef struct {
     lv_obj_t *imageTitle;
     lv_obj_t *buttonLoraChat;
     lv_obj_t *buttonMqttChat;
+    lv_obj_t *buttonCamera;
     lv_obj_t *buttonSystem;
 } HomePageValues_t;
 
@@ -55,9 +56,18 @@ static void HomePageInit(void)
     lv_obj_add_event_cb(values->buttonMqttChat,
                         HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
 
+    values->buttonCamera = lv_button_create(GetPageBackground());
+    lv_obj_set_size(values->buttonCamera, 110, 70);
+    lv_obj_align(values->buttonCamera, LV_ALIGN_TOP_LEFT, 35, 280);
+    label = lv_label_create(values->buttonCamera);
+    lv_label_set_text(label, "Camera");
+    lv_obj_center(label);
+    lv_obj_add_event_cb(values->buttonCamera,
+                        HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
+
     values->buttonSystem = lv_button_create(GetPageBackground());
     lv_obj_set_size(values->buttonSystem, 110, 70);
-    lv_obj_align(values->buttonSystem, LV_ALIGN_TOP_MID, 0, 280);
+    lv_obj_align(values->buttonSystem, LV_ALIGN_TOP_RIGHT, -35, 280);
     label = lv_label_create(values->buttonSystem);
     lv_label_set_text(label, "System");
     lv_obj_center(label);
@@ -96,6 +106,9 @@ static void HomePageButtonEventHandler(lv_event_t *event)
     } else if (button == values->buttonMqttChat) {
         printf("mqtt chat button pressed\n");
         EnterNewPage(&g_mqttChatPage);
+    } else if (button == values->buttonCamera) {
+        printf("camera button pressed\n");
+        EnterNewPage(&g_cameraPage);
     } else if (button == values->buttonSystem) {
         printf("system button pressed\n");
         EnterNewPage(&g_systemPage);

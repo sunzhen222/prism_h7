@@ -10,5 +10,6 @@ extern Page_t g_mqttChatPage;
 extern Page_t g_loraChatSettingsPage;
 extern Page_t g_mqttChatSettingsPage;
 extern Page_t g_wifiPage;
+extern Page_t g_cameraPage;
 
 #endif
