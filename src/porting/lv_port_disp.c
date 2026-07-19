@@ -31,7 +31,7 @@ void LvPortDispInit(void)
     lv_display_set_flush_wait_cb(display, DispFlushWait);
     lv_display_set_buffers(display, drawBuffer1, drawBuffer2,
                            LVGL_DRAW_BUFFER_SIZE_BYTES,
-                           LV_DISPLAY_RENDER_MODE_PARTIAL);
+                           LV_DISPLAY_RENDER_MODE_FULL);
 }
 
 static void DispFlush(lv_display_t *display, const lv_area_t *area,
