@@ -227,6 +227,12 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     lvgl::lvgl
 )
 
+target_link_options(${PROJECT_NAME} PRIVATE
+    -Wl,--wrap=memcpy
+    -Wl,--wrap=memmove
+    -Wl,--wrap=memset
+)
+
 set(HEX_FILE "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}.hex")
 set(BIN_FILE "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}.bin")
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
