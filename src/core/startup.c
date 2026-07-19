@@ -59,7 +59,7 @@ void Startup(void)
     FlashInit();
     FsMount();
     SdInit();
-    (void)FsSdMount();
+    FsSdMount();
     PsramInit();
     UserMsgInit();
     DeviceSettingsInit();
@@ -76,7 +76,7 @@ void Startup(void)
     CreateBackgroundTask();
     CreateWirelessTask();
     CreateTouchTask();
-    //CreateCameraTask();
-    CreateUiTask();
+    CreateCameraTask();
+    //CreateUiTask();
     CreateUsbTask();
 }

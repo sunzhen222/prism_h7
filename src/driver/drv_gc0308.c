@@ -100,6 +100,7 @@ static const Gc0308Register_t g_gc0308VgaRegisters[] = {
 };
 
 static uint8_t g_gc0308ChipId;
+static bool g_cameraExist;
 
 static void Gc0308GpioInit(void);
 static void Gc0308HardwareReset(void);
@@ -111,6 +112,7 @@ static bool Gc0308WriteTable(const Gc0308Register_t *registers,
 bool Gc0308Init(void)
 {
     uint8_t outputFormat;
+    g_cameraExist = false;
 
     Gc0308GpioInit();
     Gc0308HardwareReset();
@@ -160,23 +162,13 @@ bool Gc0308Init(void)
     }
 
     HAL_Delay(80U);
-    return outputFormat == GC0308_RGB565_FORMAT;
+    g_cameraExist = (outputFormat == GC0308_RGB565_FORMAT);
+    return g_cameraExist;
 }
 
-bool Gc0308SetTestPattern(bool enable)
+bool Gc0308Exist(void)
 {
-    uint8_t value;
-
-    if (!Gc0308WriteRegister(GC0308_PAGE_REGISTER, 0x00U)
-            || !Gc0308ReadRegister(GC0308_TEST_PATTERN, &value)) {
-        return false;
-    }
-
-    value &= (uint8_t)~GC0308_TEST_PATTERN_MASK;
-    if (enable) {
-        value |= 0x01U;
-    }
-    return Gc0308WriteRegister(GC0308_TEST_PATTERN, value);
+    return g_cameraExist;
 }
 
 bool Gc0308ReadRegister(uint8_t address, uint8_t *value)
