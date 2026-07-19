@@ -37,16 +37,19 @@ void ClearLockScreenTime(void)
 
 void LockScreen(void)
 {
+    bool touchWakeupEnabled;
+
     if (g_screenLocked) {
         return;
     }
-    if (!DeviceSettingsGetTouchWakeupEnabled()) {
+    touchWakeupEnabled = DeviceSettingsGetTouchWakeupEnabled();
+    if (!touchWakeupEnabled) {
         TouchOnOff(false);
     }
     (void)osTimerStop(g_lockScreenTimer);
     ClearLockScreenTime();
     SetLcdBackLight(0);
-    LcdClose();
+    LcdClose(!touchWakeupEnabled);
     g_screenLocked = true;
 }
 

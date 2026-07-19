@@ -11,7 +11,7 @@ typedef void (*LcdDrawCompleteCallback_t)(void *argument);
 
 void LcdInit(void);
 void LcdOpen(void);
-void LcdClose(void);
+void LcdClose(bool powerOff);
 bool LcdIsOpen(void);
 void SetLcdBackLight(uint32_t brightness);
 void LcdReset(void);

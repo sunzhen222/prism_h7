@@ -119,7 +119,7 @@ void LcdOpen(void)
     LcdSetBacklightDuty(g_lcdBrightness);
 }
 
-void LcdClose(void)
+void LcdClose(bool powerOff)
 {
     LcdSetBacklightDuty(0U);
 
@@ -137,7 +137,9 @@ void LcdClose(void)
     HAL_Delay(120U);
 
     HAL_GPIO_WritePin(LCD_RESET_GPIO, LCD_RESET_PIN, GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(LCD_POWER_GPIO, LCD_POWER_PIN, GPIO_PIN_RESET);
+    if (powerOff) {
+        HAL_GPIO_WritePin(LCD_POWER_GPIO, LCD_POWER_PIN, GPIO_PIN_RESET);
+    }
 }
 
 bool LcdIsOpen(void)
