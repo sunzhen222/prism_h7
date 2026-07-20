@@ -8,6 +8,7 @@
 #include "user_assert.h"
 #include "user_msg.h"
 #include "user_utils.h"
+#include "camera.h"
 
 #define LOCK_SCREEN_TICK_MS          1000
 #define LOCK_SCREEN_TIME_MAX_SECONDS 3600
@@ -90,6 +91,10 @@ static void LockScreenTimerFunc(void *argument)
     UNUSED(argument);
     lockScreenTime = DeviceSettingsGetLockScreenTime();
     if (lockScreenTime > LOCK_SCREEN_TIME_MAX_SECONDS) {
+        ClearLockScreenTime();
+        return;
+    }
+    if (CameraIsWorking()) {
         ClearLockScreenTime();
         return;
     }
