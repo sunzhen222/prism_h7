@@ -20,7 +20,6 @@ DCMI_HandleTypeDef hdcmi;
 static DMA_HandleTypeDef g_dcmiDma;
 static osSemaphoreId_t g_dcmiFrameSemaphore;
 
-//static bool DcmiWaitForFrameBlanking(uint32_t timeoutMs);
 
 void DcmiInit(void)
 {
@@ -93,43 +92,22 @@ void DcmiInit(void)
                                DCMI_FRAME_HEIGHT - 1U) == HAL_OK);
     ASSERT(HAL_DCMI_EnableCrop(&hdcmi) == HAL_OK);
 
-    g_dcmiFrameSemaphore = osSemaphoreNew(1U, 0U, NULL);
+    g_dcmiFrameSemaphore = osSemaphoreNew(1, 0, NULL);
     ASSERT(g_dcmiFrameSemaphore != NULL);
 }
 
-void DcmiCaptureSnapshot(void *frameBuffer, uint32_t timeoutMs)
+void DcmiStartCapture(void *frameBuffer)
 {
-
     ASSERT(frameBuffer != NULL);
     ASSERT(((uintptr_t)frameBuffer & 3U) == 0U);
 
-    //if (!DcmiWaitForFrameBlanking(timeoutMs)) {
-    //    g_dcmiErrorCount++;
-    //    return false;
-    //}
     ASSERT(HAL_DCMI_Start_DMA(&hdcmi, DCMI_MODE_SNAPSHOT, (uint32_t)frameBuffer, DCMI_FRAME_WORDS) == HAL_OK);
-    ASSERT(osSemaphoreAcquire(g_dcmiFrameSemaphore, timeoutMs) == osOK);
-    HAL_DCMI_Stop(&hdcmi);
 }
 
-//static bool DcmiWaitForFrameBlanking(uint32_t timeoutMs)
-//{
-//    uint32_t startTime = HAL_GetTick();
-//
-//    /* Synchronize just after the active-high vertical blanking pulse. */
-//    while (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_7) == GPIO_PIN_RESET) {
-//        if ((HAL_GetTick() - startTime) >= timeoutMs) {
-//            return false;
-//        }
-//    }
-//    while (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_7) == GPIO_PIN_SET) {
-//        if ((HAL_GetTick() - startTime) >= timeoutMs) {
-//            return false;
-//        }
-//    }
-//    return true;
-//}
-
+void WaitDcmiCaptureDone(uint32_t timeoutMs)
+{
+    ASSERT(osSemaphoreAcquire(g_dcmiFrameSemaphore, timeoutMs) == osOK);
+}
 
 void DcmiDmaIrqHandler(void)
 {
@@ -144,6 +122,7 @@ void DcmiIrqHandler(void)
 void HAL_DCMI_FrameEventCallback(DCMI_HandleTypeDef *dcmi)
 {
     if (dcmi->Instance == DCMI) {
+        HAL_DCMI_Stop(&hdcmi);
         osSemaphoreRelease(g_dcmiFrameSemaphore);
     }
 }
@@ -151,6 +130,7 @@ void HAL_DCMI_FrameEventCallback(DCMI_HandleTypeDef *dcmi)
 void HAL_DCMI_ErrorCallback(DCMI_HandleTypeDef *dcmi)
 {
     if (dcmi->Instance == DCMI) {
+        HAL_DCMI_Stop(&hdcmi);
         osSemaphoreRelease(g_dcmiFrameSemaphore);
     }
 }
