@@ -6,6 +6,7 @@
 #include "navigation_bar.h"
 #include "user_utils.h"
 #include "user_memory.h"
+#include "user_msg.h"
 
 typedef struct {
     lv_obj_t *testLabel;
@@ -26,6 +27,7 @@ static void CameraPageInit(void)
 {
     CameraPageValues_t *values = SRAM_MALLOC(sizeof(CameraPageValues_t));
     lv_obj_set_user_data(GetPageBackground(), values);
+    PubValueMsg(UI_MSG_CAMERA_START, 0);
 }
 
 static void CameraPageDeinit(void)

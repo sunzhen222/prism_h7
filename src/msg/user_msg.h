@@ -19,6 +19,9 @@ typedef enum {
     UI_MSG_HOME,
     UI_MSG_REFRESH,
     UI_MSG_RELOAD_THEME,
+    UI_MSG_CAMERA_START,
+    UI_MSG_CAMERA_STOP,
+    UI_MSG_CAMERA_PROCESS,
 } UiMessageId_t;
 
 typedef enum {

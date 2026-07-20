@@ -3,7 +3,6 @@
 #include "cmd_task.h"
 #include "at_command.h"
 #include "background_task.h"
-#include "camera_task.h"
 #include "cm_backtrace.h"
 #include "drv_adc.h"
 #include "drv_button.h"
@@ -76,7 +75,6 @@ void Startup(void)
     CreateBackgroundTask();
     CreateWirelessTask();
     CreateTouchTask();
-    CreateCameraTask();
-    //CreateUiTask();
+    CreateUiTask();
     CreateUsbTask();
 }

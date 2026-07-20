@@ -20,6 +20,9 @@ void UserMsgInit(void)
     ASSERT(SubMessageID(UI_MSG_HOME, g_uiQueue) == MSG_SUCCESS);
     ASSERT(SubMessageID(UI_MSG_REFRESH, g_uiQueue) == MSG_SUCCESS);
     ASSERT(SubMessageID(UI_MSG_RELOAD_THEME, g_uiQueue) == MSG_SUCCESS);
+    ASSERT(SubMessageID(UI_MSG_CAMERA_START, g_uiQueue) == MSG_SUCCESS);
+    ASSERT(SubMessageID(UI_MSG_CAMERA_STOP, g_uiQueue) == MSG_SUCCESS);
+    ASSERT(SubMessageID(UI_MSG_CAMERA_PROCESS, g_uiQueue) == MSG_SUCCESS);
 
     g_backgroundQueue = osMessageQueueNew(10, sizeof(Message_t), NULL);
     ASSERT(g_backgroundQueue != NULL);

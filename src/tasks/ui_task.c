@@ -12,6 +12,7 @@
 #include "user_assert.h"
 #include "user_memory.h"
 #include "user_msg.h"
+#include "camera.h"
 
 #define LVGL_TICK_PERIOD_MS 5
 
@@ -45,7 +46,7 @@ static void UiTask(void *argument)
     uint32_t startTick = 0;
 
     (void)argument;
-
+    CameraInit();
     lv_init();
     LvPortDispInit();
     LvPortIndevInit();
@@ -57,7 +58,7 @@ static void UiTask(void *argument)
     EnterNewPage(&g_homePage);
     SetLcdBackLight(0);
 
-    for (;;) {
+    while (1) {
         if (osMessageQueueGet(g_uiQueue, &message, NULL, 10) == osOK) {
             switch (message.id) {
             case UI_MSG_USER_EVENT:
@@ -81,13 +82,27 @@ static void UiTask(void *argument)
                 lv_display_set_theme(display, theme);
                 break;
 
+            case UI_MSG_CAMERA_START:
+                osDelay(10);
+                StartCamera();
+                break;
+            case UI_MSG_CAMERA_STOP:
+                osDelay(10);
+                StopCamera();
+                break;
+            case UI_MSG_CAMERA_PROCESS:
+                CameraProcess();
+                break;
+
             default:
                 break;
             }
             SRAM_FREE(message.buffer);
         }
 
-        (void)lv_timer_handler();
+        if (!CameraIsWorking()) {
+            lv_timer_handler();
+        }
         if (startTick < 10) {
             startTick++;
             if (startTick == 10) {
