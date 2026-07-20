@@ -21,7 +21,6 @@
 
 static void CameraTask(void *argument);
 static void CameraLcdComplete(void *argument);
-static void CameraSwapBytes(uint16_t *frameBuffer);
 
 static osThreadId_t g_cameraTaskId;
 static osSemaphoreId_t g_cameraLcdSemaphore;
@@ -48,21 +47,18 @@ void CreateCameraTask(void)
 static void CameraTask(void *argument)
 {
     uint16_t *frameBuffer;
-
     (void)argument;
     frameBuffer = EXT_MALLOC(CAMERA_FRAME_BYTES);
-
     printf("camera: initializing gc0308, mclk=24mhz\n");
     Gc0308Init();
-
     LcdClear(0U);
+    LcdSetDmaByteSwap(true);
     while (1) {
         if (Gc0308Exist() == false) {
             osDelay(1000);
             break;
         }
-        ASSERT(DcmiCaptureSnapshot(frameBuffer, CAMERA_CAPTURE_TIMEOUT_MS));
-        CameraSwapBytes(frameBuffer);
+        DcmiCaptureSnapshot(frameBuffer, CAMERA_CAPTURE_TIMEOUT_MS);
         ASSERT(LcdDrawDma(0U, 0U, LCD_DISPLAY_WIDTH - 1U, LCD_DISPLAY_HEIGHT - 1U, frameBuffer, CameraLcdComplete, NULL));
         ASSERT(osSemaphoreAcquire(g_cameraLcdSemaphore, CAMERA_LCD_TIMEOUT_MS) == osOK);
     }
@@ -73,13 +69,3 @@ static void CameraLcdComplete(void *argument)
     (void)argument;
     (void)osSemaphoreRelease(g_cameraLcdSemaphore);
 }
-
-static void CameraSwapBytes(uint16_t *frameBuffer)
-{
-    for (uint32_t i = 0U; i < CAMERA_FRAME_PIXELS; i++) {
-        uint16_t pixel = frameBuffer[i];
-
-        frameBuffer[i] = (uint16_t)((pixel << 8U) | (pixel >> 8U));
-    }
-}
-

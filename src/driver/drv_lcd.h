@@ -30,6 +30,9 @@ void LcdDraw(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY,
 bool LcdDrawDma(uint16_t startX, uint16_t startY, uint16_t endX,
                 uint16_t endY, const void *map,
                 LcdDrawCompleteCallback_t completeCallback, void *argument);
+
+/* Changes byte swapping only while the LCD MDMA channel is idle. */
+bool LcdSetDmaByteSwap(bool enable);
 void LcdDmaIrqHandler(void);
 
 /* The low 16 bits of color contain an RGB565 value. */

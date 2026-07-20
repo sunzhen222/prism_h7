@@ -44,8 +44,6 @@ static uint32_t g_lcdBrightness;
 static LcdDrawCompleteCallback_t g_lcdDrawCompleteCallback;
 static void *g_lcdDrawCompleteArgument;
 static osSemaphoreId_t g_lcdTestDmaSemaphore;
-static osThreadId_t g_lcdTestThreadId;
-static volatile bool g_lcdTestRunning;
 
 static const uint16_t g_lcdTestColors[LCD_TEST_COLOR_COUNT] = {
     0x0000U, 0xFFFFU, 0xF800U, 0x07E0U, 0x001FU,
@@ -59,7 +57,6 @@ static void LcdDmaComplete(MDMA_HandleTypeDef *dma);
 static void LcdDmaError(MDMA_HandleTypeDef *dma);
 static void LcdDmaFinish(void);
 static void LcdCleanDCache(const void *address, uint32_t size);
-static bool LcdAccessAllowed(void);
 static void LcdTestFunc(int argc, char *argv[]);
 static void LcdTestFillBuffer(uint16_t *buffer, uint32_t pixelCount,
                               uint16_t color);
@@ -173,9 +170,7 @@ void LcdDraw(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY,
     const uint16_t *pixels = (const uint16_t *)map;
     uint32_t pixelCount;
 
-    if (!LcdAccessAllowed() || !g_lcdIsOpen || (pixels == NULL)
-            || (startX > endX) || (startY > endY)
-            || (endX >= LCD_DISPLAY_WIDTH) || (endY >= LCD_DISPLAY_HEIGHT)) {
+    if (pixels == NULL) {
         return;
     }
 
@@ -194,15 +189,15 @@ bool LcdDrawDma(uint16_t startX, uint16_t startY, uint16_t endX,
                 uint16_t endY, const void *map,
                 LcdDrawCompleteCallback_t completeCallback, void *argument)
 {
+    HAL_MDMA_StateTypeDef dmaState;
+    HAL_StatusTypeDef startStatus;
     uint32_t rowByteCount;
     uint32_t rowCount;
     uint32_t transferSize;
 
-    if (!LcdAccessAllowed() || !g_lcdIsOpen || (map == NULL)
-            || (completeCallback == NULL)
-            || (startX > endX) || (startY > endY)
-            || (endX >= LCD_DISPLAY_WIDTH) || (endY >= LCD_DISPLAY_HEIGHT)
-            || (HAL_MDMA_GetState(&g_lcdDma) != HAL_MDMA_STATE_READY)) {
+    dmaState = HAL_MDMA_GetState(&g_lcdDma);
+    if ((map == NULL) || (completeCallback == NULL)
+            || (dmaState != HAL_MDMA_STATE_READY)) {
         return false;
     }
 
@@ -215,13 +210,42 @@ bool LcdDrawDma(uint16_t startX, uint16_t startY, uint16_t endX,
     g_lcdDrawCompleteArgument = argument;
     LcdSetAddress(startX, startY, endX, endY);
 
-    if (HAL_MDMA_Start_IT(&g_lcdDma, (uint32_t)map, LCD_FMC_DATA_ADDRESS,
-                          rowByteCount, rowCount) != HAL_OK) {
+    startStatus = HAL_MDMA_Start_IT(&g_lcdDma, (uint32_t)map,
+                                    LCD_FMC_DATA_ADDRESS, rowByteCount,
+                                    rowCount);
+    if (startStatus != HAL_OK) {
         g_lcdDrawCompleteCallback = NULL;
         g_lcdDrawCompleteArgument = NULL;
         return false;
     }
 
+    return true;
+}
+
+bool LcdSetDmaByteSwap(bool enable)
+{
+    HAL_MDMA_StateTypeDef dmaState;
+    bool dmaEnabled;
+    uint32_t endianness;
+
+    dmaState = HAL_MDMA_GetState(&g_lcdDma);
+    if (dmaState != HAL_MDMA_STATE_READY) {
+        return false;
+    }
+
+    dmaEnabled = (READ_BIT(g_lcdDma.Instance->CCR, MDMA_CCR_EN) != 0);
+    if (dmaEnabled) {
+        return false;
+    }
+
+    if (enable) {
+        endianness = MDMA_LITTLE_BYTE_ENDIANNESS_EXCHANGE;
+    } else {
+        endianness = MDMA_LITTLE_ENDIANNESS_PRESERVE;
+    }
+
+    g_lcdDma.Init.Endianness = endianness;
+    MODIFY_REG(g_lcdDma.Instance->CCR, MDMA_CCR_BEX, endianness);
     return true;
 }
 
@@ -233,10 +257,6 @@ void LcdDmaIrqHandler(void)
 void LcdClear(uint16_t color)
 {
     uint32_t pixelCount;
-
-    if (!LcdAccessAllowed() || !g_lcdIsOpen) {
-        return;
-    }
 
     LcdSetAddress(0U, 0U, LCD_DISPLAY_WIDTH - 1U, LCD_DISPLAY_HEIGHT - 1U);
     pixelCount = LCD_DISPLAY_WIDTH * LCD_DISPLAY_HEIGHT;
@@ -371,11 +391,6 @@ static void LcdCleanDCache(const void *address, uint32_t size)
                             (int32_t)(endAddress - startAddress));
 }
 
-static bool LcdAccessAllowed(void)
-{
-    return !g_lcdTestRunning || (osThreadGetId() == g_lcdTestThreadId);
-}
-
 static void LcdTestFunc(int argc, char *argv[])
 {
     uint16_t *buffer;
@@ -388,8 +403,6 @@ static void LcdTestFunc(int argc, char *argv[])
 
     buffer = SRAM_MALLOC(LCD_TEST_CHUNK_PIXELS * sizeof(uint16_t));
     psramBuffer = EXT_MALLOC(LCD_TEST_FRAME_BYTES);
-    g_lcdTestThreadId = osThreadGetId();
-    g_lcdTestRunning = true;
     while (HAL_MDMA_GetState(&g_lcdDma) == HAL_MDMA_STATE_BUSY) {
         osDelay(1U);
     }
@@ -445,8 +458,6 @@ static void LcdTestFunc(int argc, char *argv[])
     }
     LcdTestPrintResult("lcd psram draw dma", totalTime);
 
-    g_lcdTestRunning = false;
-    g_lcdTestThreadId = NULL;
     EXT_FREE(psramBuffer);
     SRAM_FREE(buffer);
 }

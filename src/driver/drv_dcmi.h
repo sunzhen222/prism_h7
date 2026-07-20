@@ -12,10 +12,7 @@
 extern DCMI_HandleTypeDef hdcmi;
 
 void DcmiInit(void);
-bool DcmiCaptureSnapshot(void *frameBuffer, uint32_t timeoutMs);
-uint32_t DcmiGetFrameCount(void);
-uint32_t DcmiGetErrorCount(void);
-uint32_t DcmiGetLastError(void);
+void DcmiCaptureSnapshot(void *frameBuffer, uint32_t timeoutMs);
 void DcmiDmaIrqHandler(void);
 void DcmiIrqHandler(void);
 

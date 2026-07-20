@@ -19,12 +19,8 @@ DCMI_HandleTypeDef hdcmi;
 
 static DMA_HandleTypeDef g_dcmiDma;
 static osSemaphoreId_t g_dcmiFrameSemaphore;
-static volatile bool g_dcmiCaptureSuccessful;
-static volatile uint32_t g_dcmiFrameCount;
-static volatile uint32_t g_dcmiErrorCount;
-static volatile uint32_t g_dcmiLastError;
 
-static bool DcmiWaitForFrameBlanking(uint32_t timeoutMs);
+//static bool DcmiWaitForFrameBlanking(uint32_t timeoutMs);
 
 void DcmiInit(void)
 {
@@ -101,82 +97,39 @@ void DcmiInit(void)
     ASSERT(g_dcmiFrameSemaphore != NULL);
 }
 
-bool DcmiCaptureSnapshot(void *frameBuffer, uint32_t timeoutMs)
+void DcmiCaptureSnapshot(void *frameBuffer, uint32_t timeoutMs)
 {
-    osStatus_t waitStatus;
 
-    if ((frameBuffer == NULL) || (((uintptr_t)frameBuffer & 3U) != 0U)) {
-        return false;
-    }
+    ASSERT(frameBuffer != NULL);
+    ASSERT(((uintptr_t)frameBuffer & 3U) == 0U);
 
-    while (osSemaphoreAcquire(g_dcmiFrameSemaphore, 0U) == osOK) {
-    }
-    g_dcmiCaptureSuccessful = false;
-    g_dcmiLastError = HAL_DCMI_ERROR_NONE;
-
-    if (!DcmiWaitForFrameBlanking(timeoutMs)) {
-        g_dcmiLastError = HAL_DCMI_ERROR_TIMEOUT;
-        g_dcmiErrorCount++;
-        return false;
-    }
-
-    if (HAL_DCMI_Start_DMA(&hdcmi, DCMI_MODE_SNAPSHOT,
-                           (uint32_t)frameBuffer, DCMI_FRAME_WORDS) != HAL_OK) {
-        g_dcmiLastError = HAL_DCMI_GetError(&hdcmi);
-        g_dcmiErrorCount++;
-        return false;
-    }
-
-    waitStatus = osSemaphoreAcquire(g_dcmiFrameSemaphore, timeoutMs);
-    if (waitStatus != osOK) {
-        printf("camera: dcmi timeout cr=0x%08lx sr=0x%08lx risr=0x%08lx misr=0x%08lx ndtr=%lu dma=0x%08lx\n",
-               (unsigned long)hdcmi.Instance->CR,
-               (unsigned long)hdcmi.Instance->SR,
-               (unsigned long)hdcmi.Instance->RISR,
-               (unsigned long)hdcmi.Instance->MISR,
-               (unsigned long)((DMA_Stream_TypeDef *)g_dcmiDma.Instance)->NDTR,
-               (unsigned long)HAL_DMA_GetError(&g_dcmiDma));
-        (void)HAL_DCMI_Stop(&hdcmi);
-        g_dcmiLastError = HAL_DCMI_ERROR_TIMEOUT;
-        g_dcmiErrorCount++;
-        return false;
-    }
-    (void)HAL_DCMI_Stop(&hdcmi);
-    return g_dcmiCaptureSuccessful;
+    //if (!DcmiWaitForFrameBlanking(timeoutMs)) {
+    //    g_dcmiErrorCount++;
+    //    return false;
+    //}
+    ASSERT(HAL_DCMI_Start_DMA(&hdcmi, DCMI_MODE_SNAPSHOT, (uint32_t)frameBuffer, DCMI_FRAME_WORDS) == HAL_OK);
+    ASSERT(osSemaphoreAcquire(g_dcmiFrameSemaphore, timeoutMs) == osOK);
+    HAL_DCMI_Stop(&hdcmi);
 }
 
-static bool DcmiWaitForFrameBlanking(uint32_t timeoutMs)
-{
-    uint32_t startTime = HAL_GetTick();
+//static bool DcmiWaitForFrameBlanking(uint32_t timeoutMs)
+//{
+//    uint32_t startTime = HAL_GetTick();
+//
+//    /* Synchronize just after the active-high vertical blanking pulse. */
+//    while (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_7) == GPIO_PIN_RESET) {
+//        if ((HAL_GetTick() - startTime) >= timeoutMs) {
+//            return false;
+//        }
+//    }
+//    while (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_7) == GPIO_PIN_SET) {
+//        if ((HAL_GetTick() - startTime) >= timeoutMs) {
+//            return false;
+//        }
+//    }
+//    return true;
+//}
 
-    /* Synchronize just after the active-high vertical blanking pulse. */
-    while (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_7) == GPIO_PIN_RESET) {
-        if ((HAL_GetTick() - startTime) >= timeoutMs) {
-            return false;
-        }
-    }
-    while (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_7) == GPIO_PIN_SET) {
-        if ((HAL_GetTick() - startTime) >= timeoutMs) {
-            return false;
-        }
-    }
-    return true;
-}
-
-uint32_t DcmiGetFrameCount(void)
-{
-    return g_dcmiFrameCount;
-}
-
-uint32_t DcmiGetErrorCount(void)
-{
-    return g_dcmiErrorCount;
-}
-
-uint32_t DcmiGetLastError(void)
-{
-    return g_dcmiLastError;
-}
 
 void DcmiDmaIrqHandler(void)
 {
@@ -191,18 +144,13 @@ void DcmiIrqHandler(void)
 void HAL_DCMI_FrameEventCallback(DCMI_HandleTypeDef *dcmi)
 {
     if (dcmi->Instance == DCMI) {
-        g_dcmiFrameCount++;
-        g_dcmiCaptureSuccessful = true;
-        (void)osSemaphoreRelease(g_dcmiFrameSemaphore);
+        osSemaphoreRelease(g_dcmiFrameSemaphore);
     }
 }
 
 void HAL_DCMI_ErrorCallback(DCMI_HandleTypeDef *dcmi)
 {
     if (dcmi->Instance == DCMI) {
-        g_dcmiLastError = HAL_DCMI_GetError(dcmi);
-        g_dcmiErrorCount++;
-        g_dcmiCaptureSuccessful = false;
-        (void)osSemaphoreRelease(g_dcmiFrameSemaphore);
+        osSemaphoreRelease(g_dcmiFrameSemaphore);
     }
 }
