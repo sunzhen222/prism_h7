@@ -10,7 +10,10 @@ extern I2S_HandleTypeDef hi2s2;
 
 void I2sInit(void);
 bool I2sSetAudioFreq(uint32_t audioFreq);
-bool I2sTransmit(const int16_t *samples, uint16_t sampleCount,
-                 uint32_t timeout);
+void I2sPrepareDmaBuffer(const int16_t *samples, uint16_t sampleCount);
+bool I2sStartDma(const int16_t *samples, uint16_t sampleCount);
+bool I2sWaitDma(uint32_t timeout);
+bool I2sStopDma(void);
+void I2sDmaIrqHandler(void);
 
 #endif

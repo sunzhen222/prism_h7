@@ -25,6 +25,7 @@
 #include "drv_uart.h"
 #include "drv_lcd.h"
 #include "drv_dcmi.h"
+#include "drv_i2s.h"
 #include "usb_task.h"
 /* USER CODE END Includes */
 
@@ -170,6 +171,11 @@ void MDMA_IRQHandler(void)
 void DMA2_Stream0_IRQHandler(void)
 {
     DcmiDmaIrqHandler();
+}
+
+void DMA1_Stream0_IRQHandler(void)
+{
+    I2sDmaIrqHandler();
 }
 
 void DCMI_PSSI_IRQHandler(void)
