@@ -76,6 +76,15 @@ build/           CMake/Ninja 构建产物
 - 使用 `cube.ioc` 核对当前 MCU 型号、引脚复用、时钟树和 CubeMX 外设配置；当前配置包含 DCMI、DFSDM1、FMC、I2C2、I2C4、I2S2、OCTOSPI1/2、UART4、USART1 和 USB Device CDC。
 - 涉及硬件行为时，交叉核对网表、`cube.ioc` 与实际驱动代码；发现三者不一致时明确指出，不凭文件名或历史结论猜测。
 
+## PSRAM 使用约束
+
+- 板载 PSRAM 为 OCTOSPI2 映射的 APS6404L-SQN-SN，地址范围从 `0x70000000` 开始，容量为 8 MiB。
+- PSRAM 存在非对齐访问限制。直接进行半字、字或更宽的数据访问时，地址必须满足对应的自然对齐要求；不得把可能由编译器、C 库或第三方库产生非对齐访问的对象放入 PSRAM。
+- 不得把 FreeRTOS 任务栈、第三方库的上下文/状态对象或其他会被当作结构体、半字、字访问的工作区放入 PSRAM。大块纯字节缓冲区确需使用 PSRAM 时，应保证所有直接标量访问均已对齐，并优先使用工程中已适配 PSRAM 的 `memcpy`、`memmove` 和 `memset` 封装。
+- `src/driver/drv_sys.c` 中 PSRAM MPU 区域必须保持当前配置：shareable、non-cacheable、non-bufferable，并禁止取指。不得为了规避性能或非对齐访问问题而修改该区域的 TEX、cacheable 或 bufferable 属性；PSRAM 作为显示缓存时，更改当前配置会导致花屏。
+- 内部 SRAM 空间不足时，应通过链接段把任务栈、解码器状态或工作区放入 AXI SRAM、D2 SRAM 或 D3 SRAM，不得通过改变 PSRAM 的 MPU/缓存策略解决。
+- 如需求确实涉及修改 PSRAM MPU 或缓存策略，必须先停止实施并向用户确认，同时明确提示可能出现显示花屏。
+
 ## 代码格式化
 
 使用 K&R（KR）代码风格。`astyle.bat` 使用 AStyle 的 `-A3` K&R 风格，并递归格式化 `src/` 下的 C/H 文件。
