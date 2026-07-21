@@ -28,8 +28,7 @@
 #include "lora_chat.h"
 #include "mqtt_chat.h"
 #include "software_version.h"
-#include "sd_task.h"
-#include "test_task.h"
+#include "sd_test.h"
 #include "touch_task.h"
 #include "usb_task.h"
 #include "wireless_task.h"
@@ -58,7 +57,6 @@ void Startup(void)
     FlashInit();
     FsMount();
     SdInit();
-    FsSdMount();
     PsramInit();
     UserMsgInit();
     DeviceSettingsInit();
@@ -68,10 +66,9 @@ void Startup(void)
     MqttChatInit();
     LoraInit();
 
+    SdTestInit();
     CreateCmdTask();
-    CreateSdTask();
     UartStart();
-    CreateTestTask();
     CreateBackgroundTask();
     CreateWirelessTask();
     CreateTouchTask();

@@ -5,10 +5,13 @@
 
 #include "at_command.h"
 #include "cmsis_os2.h"
+#include "drv_sd.h"
 #include "drv_power_switch.h"
 #include "lock_screen.h"
 #include "lora.h"
+#include "main.h"
 #include "mqtt_chat.h"
+#include "sd_card.h"
 #include "ui_msg.h"
 #include "user_assert.h"
 #include "user_memory.h"
@@ -28,9 +31,11 @@ static void SecondTickTimerFunc(void *argument);
 static void AsyncTimerFunc(void *argument);
 static void RefreshWifiStatus(void);
 static void ProcessWifiInput(void);
+static void ProcessSdCard(void);
 
 static osThreadId_t g_backgroundTaskId;
 static osTimerId_t g_secondTickTimerId;
+static bool g_sdInserted;
 
 void CreateBackgroundTask(void)
 {
@@ -78,6 +83,8 @@ static void BackgroundTask(void *argument)
     Message_t message;
 
     (void)argument;
+    SdCardAppInit();
+    g_sdInserted = SdIsInserted();
     printf("device started\n");
     PowerSwitchSetWifi(true);
     osDelay(2000);
@@ -94,6 +101,8 @@ static void BackgroundTask(void *argument)
 
         switch (message.id) {
         case BACKGROUND_MSG_SECOND:
+            HAL_GPIO_TogglePin(GPIOF, GPIO_PIN_6);
+            ProcessSdCard();
             RefreshWifiStatus();
             ProcessWifiInput();
             break;
@@ -183,4 +192,21 @@ static void ProcessWifiInput(void)
         (void)ProcessMqttChatAtCommand(received);
     }
     AtCommandUnlock();
+}
+
+static void ProcessSdCard(void)
+{
+    bool inserted;
+
+    inserted = SdIsInserted();
+    if (inserted == g_sdInserted) {
+        return;
+    }
+
+    g_sdInserted = inserted;
+    if (inserted) {
+        SdCardAppInserted();
+    } else {
+        SdCardAppRemoved();
+    }
 }

@@ -32,6 +32,8 @@ void GpioInit(void)
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
     GPIO_InitStruct.Alternate = GPIO_AF0_MCO;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
+    SetGpioOutput(GPIOF, GPIO_PIN_6, GPIO_PIN_RESET);
 }
 
 void SetGpioOutput(GPIO_TypeDef *gpio, uint16_t pin, GPIO_PinState pinState)

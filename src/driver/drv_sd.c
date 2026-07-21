@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 
+#include "cmsis_os2.h"
 #include "main.h"
 
 #define SD_TRANSFER_TIMEOUT_MS 5000U
@@ -19,16 +20,6 @@ static void SdPrintCardInfo(void);
 void SdInit(void)
 {
     SdGpioInit();
-
-    if (SdIsInserted()) {
-        printf("sd card inserted at startup\n");
-        if (!SdCardInitialize()) {
-            printf("sd card init failed, error=0x%08lx\n",
-                   (unsigned long)g_sdHandle.ErrorCode);
-        }
-    } else {
-        printf("sd card removed at startup\n");
-    }
 }
 
 bool SdIsInserted(void)
@@ -56,7 +47,7 @@ bool SdCardInitialize(void)
     g_sdHandle.Init.ClockEdge = SDMMC_CLOCK_EDGE_RISING;
     g_sdHandle.Init.ClockPowerSave = SDMMC_CLOCK_POWER_SAVE_DISABLE;
     g_sdHandle.Init.BusWide = SDMMC_BUS_WIDE_4B;
-    g_sdHandle.Init.HardwareFlowControl = SDMMC_HARDWARE_FLOW_CONTROL_DISABLE;
+    g_sdHandle.Init.HardwareFlowControl = SDMMC_HARDWARE_FLOW_CONTROL_ENABLE;
     g_sdHandle.Init.ClockDiv = SD_CLOCK_DIV;
 
     if (HAL_SD_Init(&g_sdHandle) != HAL_OK) {
@@ -85,6 +76,8 @@ void SdCardDeinit(void)
 bool SdReadBlocks(uint8_t *data, uint32_t block, uint32_t count)
 {
     HAL_StatusTypeDef status;
+    int32_t kernelLockState;
+    int32_t kernelRestoreState;
 
     if ((data == NULL) || (count == 0U) || !SdIsReady() ||
             (block >= g_sdCardInfo.LogBlockNbr) ||
@@ -92,8 +85,21 @@ bool SdReadBlocks(uint8_t *data, uint32_t block, uint32_t count)
         return false;
     }
 
+    kernelLockState = osKernelLock();
+    if (kernelLockState < 0) {
+        printf("sd read failed: kernel lock error=%ld\n",
+               (long)kernelLockState);
+        return false;
+    }
+
     status = HAL_SD_ReadBlocks(&g_sdHandle, data, block, count,
                                SD_TRANSFER_TIMEOUT_MS);
+    kernelRestoreState = osKernelRestoreLock(kernelLockState);
+    if (kernelRestoreState < 0) {
+        printf("sd read failed: kernel restore error=%ld\n",
+               (long)kernelRestoreState);
+        return false;
+    }
     if (status != HAL_OK) {
         printf("sd read failed, status=%u, error=0x%08lx, state=%u\n",
                (unsigned int)status, (unsigned long)g_sdHandle.ErrorCode,
@@ -106,6 +112,8 @@ bool SdReadBlocks(uint8_t *data, uint32_t block, uint32_t count)
 bool SdWriteBlocks(const uint8_t *data, uint32_t block, uint32_t count)
 {
     HAL_StatusTypeDef status;
+    int32_t kernelLockState;
+    int32_t kernelRestoreState;
 
     if ((data == NULL) || (count == 0U) || !SdIsReady() ||
             (block >= g_sdCardInfo.LogBlockNbr) ||
@@ -113,8 +121,21 @@ bool SdWriteBlocks(const uint8_t *data, uint32_t block, uint32_t count)
         return false;
     }
 
+    kernelLockState = osKernelLock();
+    if (kernelLockState < 0) {
+        printf("sd write failed: kernel lock error=%ld\n",
+               (long)kernelLockState);
+        return false;
+    }
+
     status = HAL_SD_WriteBlocks(&g_sdHandle, data, block, count,
                                 SD_TRANSFER_TIMEOUT_MS);
+    kernelRestoreState = osKernelRestoreLock(kernelLockState);
+    if (kernelRestoreState < 0) {
+        printf("sd write failed: kernel restore error=%ld\n",
+               (long)kernelRestoreState);
+        return false;
+    }
     if (status != HAL_OK) {
         printf("sd write failed, status=%u, error=0x%08lx, state=%u\n",
                (unsigned int)status, (unsigned long)g_sdHandle.ErrorCode,
