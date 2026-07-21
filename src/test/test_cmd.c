@@ -28,19 +28,21 @@ static bool CompareToTestItem(const char *inputString,
 static void HelpFunc(int argc, char *argv[]);
 static void TestFunc(int argc, char *argv[]);
 static void AllTaskInfoFunc(int argc, char *argv[]);
+static void ClrCpuPercentFunc(int argc, char *argv[]);
 static void HeapInfoFunc(int argc, char *argv[]);
 static void GetTickFunc(int argc, char *argv[]);
 static void HardFaultFunc(int argc, char *argv[]);
 static void RebootFunc(int argc, char *argv[]);
 
 static const TestCmdItem_t g_testCmdTable[] = {
-    {"help",          HelpFunc       },
-    {"test",          TestFunc       },
-    {"all task info", AllTaskInfoFunc},
-    {"heap info",     HeapInfoFunc   },
-    {"get tick",      GetTickFunc    },
-    {"hardfault",     HardFaultFunc  },
-    {"reboot",        RebootFunc     },
+    {"help",                HelpFunc                    },
+    {"test",                TestFunc                    },
+    {"all task info",       AllTaskInfoFunc             },
+    {"clr cpu per",         ClrCpuPercentFunc           },
+    {"heap info",           HeapInfoFunc                },
+    {"get tick",            GetTickFunc                 },
+    {"hardfault",           HardFaultFunc               },
+    {"reboot",              RebootFunc                  },
 };
 
 static TestCmdNode_t g_testCmdListHead;
@@ -195,6 +197,14 @@ static void AllTaskInfoFunc(int argc, char *argv[])
     (void)argc;
     (void)argv;
     PrintTasksStatus();
+}
+
+static void ClrCpuPercentFunc(int argc, char *argv[])
+{
+    UNUSED(argc);
+    UNUSED(argv);
+    printf("clear cpu percent to 0\n");
+    ClrRunTimeStats();
 }
 
 static void HeapInfoFunc(int argc, char *argv[])
