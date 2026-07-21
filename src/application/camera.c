@@ -6,7 +6,7 @@
 #include "user_memory.h"
 #include "user_msg.h"
 #include "stdio.h"
-#include "status_bar.h"
+#include "drv_button.h"
 
 #define CAMERA_CAPTURE_TIMEOUT_MS 1000U
 #define CAMERA_LCD_TIMEOUT_MS     1000U
@@ -19,12 +19,14 @@ static uint32_t g_cameraFrameIndex = 0;
 static osSemaphoreId_t g_cameraLcdSemaphore;
 
 static void CameraLcdComplete(void *argument);
+static void CameraButtonReleaseHandler(void);
 
 void CameraInit(void)
 {
     Gc0308Init();
     g_cameraLcdSemaphore = osSemaphoreNew(1U, 0U, NULL);
     ASSERT(g_cameraLcdSemaphore != NULL);
+    RegisterButtonEvent(BUTTON_EVENT_RELEASE, CameraButtonReleaseHandler);
 }
 
 void StartCamera(void)
@@ -59,7 +61,7 @@ void CameraProcess(void)
     }
     DcmiStartCapture(g_cameraFrameBuffer);
     WaitDcmiCaptureDone(CAMERA_CAPTURE_TIMEOUT_MS);
-    ASSERT(LcdDrawDma(0, STATUS_BAR_HEIGHT, LCD_DISPLAY_WIDTH - 1, LCD_DISPLAY_HEIGHT - 1, g_cameraFrameBuffer, CameraLcdComplete, NULL));
+    ASSERT(LcdDrawDma(0, 0, LCD_DISPLAY_WIDTH - 1, LCD_DISPLAY_HEIGHT - 1, g_cameraFrameBuffer, CameraLcdComplete, NULL));
     ASSERT(osSemaphoreAcquire(g_cameraLcdSemaphore, CAMERA_LCD_TIMEOUT_MS) == osOK);
     g_cameraFrameIndex++;
     PubValueMsg(UI_MSG_CAMERA_PROCESS, 0);
@@ -74,6 +76,14 @@ static void CameraLcdComplete(void *argument)
 {
     (void)argument;
     osSemaphoreRelease(g_cameraLcdSemaphore);
+}
+
+static void CameraButtonReleaseHandler(void)
+{
+    if (g_cameraWorking) {
+        PubValueMsg(UI_MSG_CAMERA_STOP, 0);
+        PubValueMsg(UI_MSG_HOME, 0);
+    }
 }
 
 

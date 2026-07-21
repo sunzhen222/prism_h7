@@ -47,7 +47,7 @@ void LockScreen(void)
     if (!touchWakeupEnabled) {
         TouchOnOff(false);
     }
-    (void)osTimerStop(g_lockScreenTimer);
+    osTimerStop(g_lockScreenTimer);
     ClearLockScreenTime();
     SetLcdBackLight(0);
     LcdClose(!touchWakeupEnabled);
@@ -63,7 +63,7 @@ void UnlockScreen(void)
     ASSERT(osTimerStart(g_lockScreenTimer, LOCK_SCREEN_TICK_MS) == osOK);
     ClearLockScreenTime();
     LcdOpen();
-    (void)PubValueMsg(UI_MSG_REFRESH, 0);
+    PubValueMsg(UI_MSG_REFRESH, 0);
     osDelay(50);
     SetLcdBackLight(DeviceSettingsGetBrightness());
     g_screenLocked = false;
@@ -76,10 +76,13 @@ bool IsScreenLocked(void)
 
 static void ReleaseHandler(void)
 {
+    if (CameraIsWorking()) {
+        return;
+    }
     if (g_screenLocked) {
-        (void)PubValueMsg(BACKGROUND_MSG_UNLOCK_SCREEN, 0);
+        PubValueMsg(BACKGROUND_MSG_UNLOCK_SCREEN, 0);
     } else {
-        (void)PubValueMsg(BACKGROUND_MSG_LOCK_SCREEN, 0);
+        PubValueMsg(BACKGROUND_MSG_LOCK_SCREEN, 0);
     }
 }
 
@@ -103,6 +106,6 @@ static void LockScreenTimerFunc(void *argument)
     lockScreenTimeout = lockScreenTime * LOCK_SCREEN_TICK_MS;
     if (g_lockScreenTick >= lockScreenTimeout) {
         g_lockScreenTick = 0;
-        (void)PubValueMsg(BACKGROUND_MSG_LOCK_SCREEN, 0);
+        PubValueMsg(BACKGROUND_MSG_LOCK_SCREEN, 0);
     }
 }
