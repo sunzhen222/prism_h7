@@ -54,3 +54,31 @@ void I2sInit(void)
 
     ASSERT(HAL_I2S_Init(&hi2s2) == HAL_OK);
 }
+
+bool I2sSetAudioFreq(uint32_t audioFreq)
+{
+    HAL_StatusTypeDef status;
+
+    if (hi2s2.Init.AudioFreq == audioFreq) {
+        return true;
+    }
+
+    status = HAL_I2S_DeInit(&hi2s2);
+    if (status != HAL_OK) {
+        return false;
+    }
+
+    hi2s2.Init.AudioFreq = audioFreq;
+    status = HAL_I2S_Init(&hi2s2);
+    return status == HAL_OK;
+}
+
+bool I2sTransmit(const int16_t *samples, uint16_t sampleCount,
+                 uint32_t timeout)
+{
+    HAL_StatusTypeDef status;
+
+    status = HAL_I2S_Transmit(&hi2s2, (const uint16_t *)samples,
+                              sampleCount, timeout);
+    return status == HAL_OK;
+}

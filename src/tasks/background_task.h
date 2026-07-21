@@ -9,5 +9,6 @@ typedef int32_t (*BackgroundAsyncFunc_t)(const void *inData, uint32_t inDataLen)
 void CreateBackgroundTask(void);
 void AsyncExecute(BackgroundAsyncFunc_t func, const void *inData, uint32_t inDataLen, uint32_t delay);
 bool InBackgroundTask(void);
+bool SendBackgroundMp3Play(const char *path);
 
 #endif

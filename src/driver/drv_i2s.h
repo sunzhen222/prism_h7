@@ -1,10 +1,16 @@
 #ifndef DRV_I2S_H
 #define DRV_I2S_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "stm32h7xx_hal.h"
 
 extern I2S_HandleTypeDef hi2s2;
 
 void I2sInit(void);
+bool I2sSetAudioFreq(uint32_t audioFreq);
+bool I2sTransmit(const int16_t *samples, uint16_t sampleCount,
+                 uint32_t timeout);
 
 #endif

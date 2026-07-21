@@ -27,6 +27,7 @@
 #include "lora.h"
 #include "lora_chat.h"
 #include "mqtt_chat.h"
+#include "mp3_test.h"
 #include "software_version.h"
 #include "sd_test.h"
 #include "touch_task.h"
@@ -67,6 +68,7 @@ void Startup(void)
     LoraInit();
 
     SdTestInit();
+    Mp3TestInit();
     CreateCmdTask();
     UartStart();
     CreateBackgroundTask();
