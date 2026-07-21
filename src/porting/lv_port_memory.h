@@ -1,11 +1,11 @@
 #ifndef LV_PORT_MEMORY_H
 #define LV_PORT_MEMORY_H
 
-/* Dedicated allocations in the MCU's otherwise unused 128 KiB AXI SRAM. */
-#define LVGL_MEMORY_POOL_BASE_ADDRESS 0x24000000UL
-#define LVGL_MEMORY_POOL_SIZE         (64U * 1024U)
+/* Keep address zero away from TLSF's null sentinel and use the rest of ITCM. */
+#define LVGL_MEMORY_POOL_BASE_ADDRESS 0x00000020
+#define LVGL_MEMORY_POOL_SIZE         (64 * 1024 - 32)
 
 /* One full-screen RGB565 draw buffer allocated from PSRAM. */
-#define LVGL_DRAW_BUFFER_SIZE_BYTES (320U * 480U * 2U)
+#define LVGL_DRAW_BUFFER_SIZE_BYTES (320 * 480 * 2)
 
 #endif

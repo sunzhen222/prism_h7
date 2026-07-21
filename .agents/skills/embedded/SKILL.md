@@ -51,6 +51,47 @@ description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中�
 
 排查链接或容量问题时，结合 `prism_h7.map`、构建输出中的 `size`/memory usage，以及 `src/STM32H723ZGTx_FLASH.ld` 检查。当前链接脚本定义 1024 KiB Flash、128 KiB DTCM、128 KiB AXI RAM、32 KiB D2 RAM、16 KiB D3 RAM和 64 KiB ITCM。
 
+## 内存布局与分配约定
+
+以内存脚本和最新 `build/prism_h7.map` 为准；修改全局变量、任务栈、heap 或自定义段后重新编译并核对占用。当前基线如下：
+
+| 区域 | 地址与容量 | 当前用途 |
+|------|------------|----------|
+| ITCMRAM | `0x00000000`，64 KiB | 前 32 字节保留；`0x00000020` 起的 65504 字节全部作为 LVGL TLSF 内存池 |
+| DTCMRAM | `0x20000000`，128 KiB | `.data`、`.bss`、FreeRTOS heap、MSP 和任务栈；当前链接占用 98824 字节（75.40%） |
+| AXI RAM | `0x24000000`，128 KiB | 当前空闲；自定义 `NOLOAD` 段为 `.axi_ram` |
+| D2 RAM | `0x30000000`，32 KiB | 当前空闲；自定义 `NOLOAD` 段为 `.d2_ram` |
+| D3 RAM | `0x38000000`，16 KiB | 当前空闲；自定义 `NOLOAD` 段为 `.d3_ram` |
+| PSRAM | `0x70000000`，8 MiB | `EXT_MALLOC` 外部 heap、LVGL 双绘制缓冲区和按需相机帧缓冲区 |
+
+### 动态内存和栈
+
+- `SRAM_MALLOC`/`SRAM_FREE`/`SRAM_REALLOC` 使用 DTCM 中的 FreeRTOS `heap_4`；`configTOTAL_HEAP_SIZE` 为 64 KiB。CMSIS-RTOS 动态任务栈和内核对象也从该 heap 分配。使用 `#heap info` 检查当前剩余量和历史最低剩余量。
+- LVGL `lv_malloc` 使用 ITCM 中 `0x00000020` 到 `0x0000FFFF` 的 65504 字节 TLSF 池。不得把池首地址改为 `0x00000000`；TLSF 会把地址零判作空链表指针并在初始化时卡死。ITCM 已由该池占满，不再向其中放代码或其他数据。
+- `EXT_MALLOC`/`EXT_FREE`/`EXT_REALLOC` 使用 8 MiB PSRAM heap。UI 初始化固定分配两个 `320 * 480 * 2` 字节的 LVGL 全屏绘制缓冲区，共 614400 字节；启动相机时再分配一个 307200 字节帧缓冲区。
+- MSP 初值为 DTCMRAM 顶端 `0x20020000`，向低地址增长。复位阶段和中断处理函数使用 MSP；FreeRTOS 任务使用各自的 PSP。中断打断任务时，硬件先把任务现场压入该任务 PSP，ISR 自身及嵌套中断使用 MSP。
+- `_Min_Stack_Size` 仅提供链接时最小预留，不是运行时边界保护。评估 DTCM 余量时同时检查主栈、FreeRTOS heap 和各任务栈，不要把链接器显示的剩余空间全部视为可分配内存。
+
+### 指定内部 RAM 段
+
+大块未初始化全局缓冲区可显式放入链接脚本已定义的段：
+
+```c
+__attribute__((section(".axi_ram"), aligned(32)))
+uint8_t g_axiBuffer[4096];
+
+__attribute__((section(".d2_ram"), aligned(32)))
+uint8_t g_dmaBuffer[2048];
+
+__attribute__((section(".d3_ram"), aligned(32)))
+uint8_t g_bdmaBuffer[1024];
+```
+
+- 段名同时接受 `.axi_ram.*`、`.d2_ram.*` 和 `.d3_ram.*` 子段。
+- 这些段为 `NOLOAD`，不占用 Flash，不由启动代码自动清零，也不能依赖 C 初始值；使用前主动初始化。
+- DMA 或 Cache 共享缓冲区保持 32 字节对齐。DTCM 不作为普通 DMA 缓冲区；普通 DMA 优先使用 D2 RAM，通用大缓冲区使用 AXI RAM，BDMA/D3 域数据使用 D3 RAM。
+- AXI、D2 和 D3 RAM 与 DMA 共享时，根据 MPU 属性配置 non-cacheable，或在 DMA 前后正确执行 D-Cache clean/invalidate；仅指定链接段不会自动解决 Cache 一致性。
+
 ## 目录结构
 
 ```text

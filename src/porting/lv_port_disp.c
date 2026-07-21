@@ -8,8 +8,8 @@
 #include "user_memory.h"
 
 _Static_assert(LVGL_MEMORY_POOL_BASE_ADDRESS + LVGL_MEMORY_POOL_SIZE <=
-               0x24020000UL,
-               "lvgl memory pool exceeds axi sram");
+               0x00010000,
+               "lvgl memory pool exceeds itcm ram");
 static void DispFlush(lv_display_t *display, const lv_area_t *area,
                       uint8_t *pixelMap);
 static void DispFlushWait(lv_display_t *display);

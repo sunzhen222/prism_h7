@@ -150,15 +150,51 @@ SECTIONS
     _edata = .;        /* define a global symbol at data end */
   } >DTCMRAM AT> FLASH
 
-  /* Dedicated LVGL allocator pool in AXI SRAM. The full-screen draw buffer
-     resides in memory-mapped PSRAM. */
-  .lvgl_memory (NOLOAD) :
+  /* Reserve address zero from TLSF's null sentinel and use the rest of ITCM.
+     The full-screen draw buffers remain in memory-mapped PSRAM. */
+  .lvgl_memory ORIGIN(ITCMRAM) + 32 (NOLOAD) :
+  {
+    __lvgl_memory_pool_start__ = .;
+    . = . + (64K - 32);
+    __lvgl_memory_pool_end__ = .;
+  } >ITCMRAM
+
+  ASSERT(ADDR(.lvgl_memory) == ORIGIN(ITCMRAM) + 32,
+         "lvgl memory pool must start at itcm offset 32")
+  ASSERT(SIZEOF(.lvgl_memory) == 64K - 32,
+         "lvgl memory pool must occupy the remaining itcm ram")
+
+  /* Explicitly placed uninitialized buffers. These NOLOAD sections are not
+     cleared by the startup code. */
+  .axi_ram (NOLOAD) :
   {
     . = ALIGN(32);
-    __lvgl_memory_pool_start__ = .;
-    . = . + 64K;
-    __lvgl_memory_pool_end__ = .;
+    __axi_ram_start__ = .;
+    *(.axi_ram)
+    *(.axi_ram.*)
+    . = ALIGN(32);
+    __axi_ram_end__ = .;
   } >RAM
+
+  .d2_ram (NOLOAD) :
+  {
+    . = ALIGN(32);
+    __d2_ram_start__ = .;
+    *(.d2_ram)
+    *(.d2_ram.*)
+    . = ALIGN(32);
+    __d2_ram_end__ = .;
+  } >RAM_D2
+
+  .d3_ram (NOLOAD) :
+  {
+    . = ALIGN(32);
+    __d3_ram_start__ = .;
+    *(.d3_ram)
+    *(.d3_ram.*)
+    . = ALIGN(32);
+    __d3_ram_end__ = .;
+  } >RAM_D3
 
   
   /* Uninitialized data section */
