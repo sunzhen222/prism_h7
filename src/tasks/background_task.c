@@ -82,6 +82,9 @@ static void PrintMp3Profile(Mp3Profile_t *profile, uint32_t audioFreq);
 static osThreadId_t g_backgroundTaskId;
 static osTimerId_t g_secondTickTimerId;
 static bool g_sdInserted;
+static volatile bool g_mp3PauseRequested;
+static volatile bool g_mp3StopRequested;
+static bool g_mp3DmaPaused;
 static StaticTask_t g_backgroundTaskControlBlock;
 static uint8_t g_backgroundTaskStack[BACKGROUND_TASK_STACK_SIZE]    __attribute__((section(".axi_ram.background_stack"), aligned(32)));
 static mp3dec_t g_mp3Decoder                                        __attribute__((section(".axi_ram.mp3_decoder"), aligned(32)));
@@ -141,10 +144,22 @@ bool SendBackgroundMp3Play(const char *path)
         return false;
     }
 
+    g_mp3StopRequested = true;
+    g_mp3PauseRequested = false;
     pathLength = strlen(path) + 1;
     result = PubBufferMsg(BACKGROUND_MSG_PLAY_MP3, path,
                           (uint32_t)pathLength);
     return result == MSG_SUCCESS;
+}
+
+void BackgroundMp3Pause(void)
+{
+    g_mp3PauseRequested = true;
+}
+
+void BackgroundMp3Resume(void)
+{
+    g_mp3PauseRequested = false;
 }
 
 static void BackgroundTask(void *argument)
@@ -307,6 +322,9 @@ static void PlayMp3(const char *path)
     bool waitOk;
     bool stopOk;
 
+    g_mp3StopRequested = false;
+    g_mp3PauseRequested = false;
+    g_mp3DmaPaused = false;
     fileResult = f_open(&file, path, FA_READ);
     if (fileResult != FR_OK) {
         printf("mp3 open failed, path=%s, error=%u\n", path,
@@ -606,6 +624,29 @@ static bool WaitMp3Dma(Mp3Profile_t *profile)
     uint32_t startCycles;
     uint32_t elapsedCycles;
     bool waitOk;
+    bool pauseOk;
+    bool resumeOk;
+
+    while (g_mp3PauseRequested && !g_mp3StopRequested) {
+        if (!g_mp3DmaPaused) {
+            pauseOk = I2sPauseDma();
+            if (!pauseOk) {
+                return false;
+            }
+            g_mp3DmaPaused = true;
+        }
+        osDelay(20);
+    }
+    if (g_mp3StopRequested) {
+        return false;
+    }
+    if (g_mp3DmaPaused) {
+        resumeOk = I2sResumeDma();
+        if (!resumeOk) {
+            return false;
+        }
+        g_mp3DmaPaused = false;
+    }
 
     startCycles = DWT->CYCCNT;
     waitOk = I2sWaitDma(MP3_DMA_WAIT_TIMEOUT);

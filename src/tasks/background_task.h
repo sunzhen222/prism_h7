@@ -10,5 +10,7 @@ void CreateBackgroundTask(void);
 void AsyncExecute(BackgroundAsyncFunc_t func, const void *inData, uint32_t inDataLen, uint32_t delay);
 bool InBackgroundTask(void);
 bool SendBackgroundMp3Play(const char *path);
+void BackgroundMp3Pause(void);
+void BackgroundMp3Resume(void);
 
 #endif

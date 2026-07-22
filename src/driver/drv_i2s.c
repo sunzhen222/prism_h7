@@ -130,6 +130,22 @@ bool I2sStartDma(const int16_t *samples, uint16_t sampleCount)
     return status == HAL_OK;
 }
 
+bool I2sPauseDma(void)
+{
+    HAL_StatusTypeDef status;
+
+    status = HAL_I2S_DMAPause(&hi2s2);
+    return status == HAL_OK;
+}
+
+bool I2sResumeDma(void)
+{
+    HAL_StatusTypeDef status;
+
+    status = HAL_I2S_DMAResume(&hi2s2);
+    return status == HAL_OK;
+}
+
 bool I2sWaitDma(uint32_t timeout)
 {
     osStatus_t status;

@@ -13,6 +13,7 @@ typedef struct {
     lv_obj_t *buttonMqttChat;
     lv_obj_t *buttonCamera;
     lv_obj_t *buttonSystem;
+    lv_obj_t *buttonMusic;
 } HomePageValues_t;
 
 static void HomePageInit(void);
@@ -73,6 +74,15 @@ static void HomePageInit(void)
     lv_obj_center(label);
     lv_obj_add_event_cb(values->buttonSystem,
                         HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
+
+    values->buttonMusic = lv_button_create(GetPageBackground());
+    lv_obj_set_size(values->buttonMusic, 110, 70);
+    lv_obj_align(values->buttonMusic, LV_ALIGN_TOP_MID, 0, 365);
+    label = lv_label_create(values->buttonMusic);
+    lv_label_set_text(label, "Music");
+    lv_obj_center(label);
+    lv_obj_add_event_cb(values->buttonMusic,
+                        HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
 }
 
 static void HomePageDeinit(void)
@@ -112,5 +122,8 @@ static void HomePageButtonEventHandler(lv_event_t *event)
     } else if (button == values->buttonSystem) {
         printf("system button pressed\n");
         EnterNewPage(&g_systemPage);
+    } else if (button == values->buttonMusic) {
+        printf("music button pressed\n");
+        EnterNewPage(&g_musicPage);
     }
 }

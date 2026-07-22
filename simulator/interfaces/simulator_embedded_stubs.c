@@ -464,6 +464,14 @@ bool SendBackgroundMp3Play(const char *path)
     return true;
 }
 
+void BackgroundMp3Pause(void)
+{
+}
+
+void BackgroundMp3Resume(void)
+{
+}
+
 void AsyncExecute(BackgroundAsyncFunc_t function, const void *inputData,
                   uint32_t inputDataLength, uint32_t delay)
 {
