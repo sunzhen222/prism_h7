@@ -21,8 +21,17 @@ void DrawImageOnLcd(uint16_t x, uint16_t y, const lv_img_dsc_t *imgDsc)
     uint16_t *colors;
     uint32_t pixelCount;
 
-    if ((imgDsc == NULL) || (imgDsc->data == NULL)
-            || (imgDsc->header.cf != LV_COLOR_FORMAT_RGB888)) {
+    if ((imgDsc == NULL) || (imgDsc->data == NULL)) {
+        return;
+    }
+
+    if (imgDsc->header.cf == LV_COLOR_FORMAT_RGB565) {
+        LcdDraw(x, y, x + imgDsc->header.w - 1, y + imgDsc->header.h - 1,
+                imgDsc->data);
+        return;
+    }
+
+    if (imgDsc->header.cf != LV_COLOR_FORMAT_RGB888) {
         return;
     }
 
