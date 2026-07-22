@@ -104,6 +104,10 @@ void I2sPrepareDmaBuffer(const int16_t *samples, uint16_t sampleCount)
 {
     uint32_t byteCount;
 
+    if ((SCB->CCR & SCB_CCR_DC_Msk) == 0) {
+        return;
+    }
+
     byteCount = (uint32_t)sampleCount * sizeof(*samples);
     byteCount = (byteCount + 31) & ~31;
     SCB_CleanDCache_by_Addr((uint32_t *)samples, (int32_t)byteCount);
