@@ -170,16 +170,23 @@ static void StartFlashSha256(FlashImage_t image)
 static int32_t CalculateFlashSha256(const void *inData, uint32_t inDataLen)
 {
     FlashSha256Result_t result = {0};
+#ifndef SIMULATOR
     const uint8_t *current;
     const uint8_t *end;
     uint32_t pendingFf = 0;
     const uint8_t ff = 0xFF;
+#endif
     sha256_context context;
 
     if ((inData == NULL) || (inDataLen != sizeof(FlashImage_t))) {
         return -1;
     }
     result.image = *(const FlashImage_t *)inData;
+#ifdef SIMULATOR
+    sha256_init(&context);
+    sha256_done(&context, result.digest);
+    result.success = true;
+#else
     if (result.image == FLASH_IMAGE_BOOTLOADER) {
         current = (const uint8_t *)INTERNAL_FLASH_START;
         end = (const uint8_t *)FIRMWARE_FLASH_START;
@@ -208,6 +215,7 @@ static int32_t CalculateFlashSha256(const void *inData, uint32_t inDataLen)
     }
     sha256_done(&context, result.digest);
     result.success = true;
+#endif
     SendUiMsg(UI_MSG_CODE_FLASH_SHA256_RESULT, &result, sizeof(result));
     return 0;
 }

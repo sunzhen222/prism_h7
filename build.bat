@@ -51,10 +51,24 @@ del /q update.bin >nul 2>&1
 del /q prism_h7.exe >nul 2>&1
 
 if "%build_simulator%"=="true" (
-    echo Simulator build is not configured for prism_h7.
+    cmake .. -G "Ninja" -DCMAKE_BUILD_TYPE=simulator
+    if errorlevel 1 (
+        popd
+        endlocal
+        exit /b 1
+    )
+    cmake --build .
+    if errorlevel 1 (
+        popd
+        endlocal
+        exit /b 1
+    )
+    if exist prism_h7.exe (
+        start "" prism_h7.exe
+    )
     popd
     endlocal
-    exit /b 1
+    exit /b 0
 )
 
 cmake .. -G "Ninja"
