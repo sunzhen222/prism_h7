@@ -31,8 +31,8 @@ void FmcInit(void)
     hsram1.Init.PageSize = FMC_PAGE_SIZE_NONE;
 
     /*
-     * FMC is clocked at 200 MHz. Keep reads conservative and use separate
-     * write timings that satisfy the ILI9488 40 ns minimum write cycle.
+     * FMC is clocked at up to 275 MHz. Keep reads conservative and use
+     * separate write timings that satisfy the ILI9488 40 ns minimum cycle.
      */
     readTiming.AddressSetupTime = 15;
     readTiming.AddressHoldTime = 1;

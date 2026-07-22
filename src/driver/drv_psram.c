@@ -56,7 +56,7 @@ static bool PsramControllerInit(void)
         .FreeRunningClock = HAL_OSPI_FREERUNCLK_DISABLE,
         .ClockMode = HAL_OSPI_CLOCK_MODE_0,
         .WrapSize = HAL_OSPI_WRAP_NOT_SUPPORTED,
-        .ClockPrescaler = 2,
+        .ClockPrescaler = 1,
         .SampleShifting = HAL_OSPI_SAMPLE_SHIFTING_HALFCYCLE,
         .DelayHoldQuarterCycle = HAL_OSPI_DHQC_DISABLE,
         .ChipSelectBoundary = 0,

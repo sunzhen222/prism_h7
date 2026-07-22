@@ -6,7 +6,7 @@
 #include "main.h"
 
 #define SD_TRANSFER_TIMEOUT_MS 5000U
-#define SD_CLOCK_DIV           4U
+#define SD_CLOCK_DIV           2
 #define SD_DETECT_PORT         GPIOC
 #define SD_DETECT_PIN          GPIO_PIN_8
 

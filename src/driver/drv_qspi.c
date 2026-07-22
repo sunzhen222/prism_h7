@@ -6,6 +6,8 @@
 OSPI_HandleTypeDef hospi1;
 OSPI_HandleTypeDef hospi2;
 
+static bool g_qspiClockConfigured;
+
 static void QspiManagerConfig(void);
 
 bool QspiInit(OSPI_HandleTypeDef *ospi, OCTOSPI_TypeDef *instance,
@@ -22,9 +24,12 @@ bool QspiInit(OSPI_HandleTypeDef *ospi, OCTOSPI_TypeDef *instance,
     ospi->Instance = instance;
     ospi->Init = *config;
 
-    clockInit.PeriphClockSelection = RCC_PERIPHCLK_OSPI;
-    clockInit.OspiClockSelection = RCC_OSPICLKSOURCE_D1HCLK;
-    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+    if (!g_qspiClockConfigured) {
+        clockInit.PeriphClockSelection = RCC_PERIPHCLK_OSPI;
+        clockInit.OspiClockSelection = RCC_OSPICLKSOURCE_PLL;
+        ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
+        g_qspiClockConfigured = true;
+    }
     __HAL_RCC_OCTOSPIM_CLK_ENABLE();
 
     if (ospi->Instance == OCTOSPI1) {

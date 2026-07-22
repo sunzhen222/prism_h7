@@ -152,11 +152,15 @@ void SystemClockConfig(void)
 {
     RCC_OscInitTypeDef RCC_OscInitStruct = {0};
     RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+    bool cpuFreqBoostEnabled;
 
     HAL_PWREx_ConfigSupply(PWR_LDO_SUPPLY);
-    __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
+    __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE0);
     while (!__HAL_PWR_GET_FLAG(PWR_FLAG_VOSRDY)) {
     }
+
+    cpuFreqBoostEnabled = (FLASH->OPTSR2_CUR &
+                           FLASH_OPTSR2_CPUFREQ_BOOST) != 0;
 
     RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI |
                                        RCC_OSCILLATORTYPE_HSE |
@@ -168,13 +172,18 @@ void SystemClockConfig(void)
     RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
     RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
     RCC_OscInitStruct.PLL.PLLM = 1;
-    RCC_OscInitStruct.PLL.PLLN = 50;
+    if (cpuFreqBoostEnabled) {
+        RCC_OscInitStruct.PLL.PLLN = 68;
+        RCC_OscInitStruct.PLL.PLLFRACN = 6144;
+    } else {
+        RCC_OscInitStruct.PLL.PLLN = 65;
+        RCC_OscInitStruct.PLL.PLLFRACN = 0;
+    }
     RCC_OscInitStruct.PLL.PLLP = 1;
-    RCC_OscInitStruct.PLL.PLLQ = 2;
+    RCC_OscInitStruct.PLL.PLLQ = 5;
     RCC_OscInitStruct.PLL.PLLR = 2;
     RCC_OscInitStruct.PLL.PLLRGE = RCC_PLL1VCIRANGE_3;
     RCC_OscInitStruct.PLL.PLLVCOSEL = RCC_PLL1VCOWIDE;
-    RCC_OscInitStruct.PLL.PLLFRACN = 0;
     ASSERT(HAL_RCC_OscConfig(&RCC_OscInitStruct) == HAL_OK);
 
     RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK
@@ -189,7 +198,7 @@ void SystemClockConfig(void)
     RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV2;
 
     ASSERT(HAL_RCC_ClockConfig(&RCC_ClkInitStruct,
-                               FLASH_LATENCY_2) == HAL_OK);
+                               FLASH_LATENCY_3) == HAL_OK);
     HAL_RCC_MCOConfig(RCC_MCO1, RCC_MCO1SOURCE_HSI48, RCC_MCODIV_2);
 
     __HAL_RCC_SYSCFG_CLK_ENABLE();
