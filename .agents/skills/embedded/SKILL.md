@@ -1,6 +1,6 @@
 ---
 name: embedded
-description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中执行 STM32H723 固件编译、OTA 打包、J-Link 烧录、代码格式化、HAL 外设驱动开发、FreeRTOS/CMSIS-RTOS V2 任务开发、USB CDC 与串口测试命令开发，以及结合 CubeMX 配置、网表和芯片手册核对硬件信息。
+description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中执行 STM32H723 固件编译、OTA 打包、J-Link 烧录、代码格式化、HAL 外设驱动开发、FreeRTOS/CMSIS-RTOS V2 任务开发、USB CDC 与串口测试命令开发，以及结合网表和芯片手册核对硬件信息。
 ---
 
 # 嵌入式开发技能 - prism_h7
@@ -12,7 +12,6 @@ description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中�
 - RTOS：FreeRTOS Kernel，使用 CMSIS-RTOS V2 API。
 - USB：USB Device CDC，配置为 USB OTG HS 控制器的 FS PHY 模式。
 - 固件升级：构建后将 `prism_h7.bin` 通过 AES 打包为 `update.bin`。
-- 配置来源：`cube.ioc` 由 STM32CubeMX 维护；实际编译源文件和选项以根目录 `CMakeLists.txt` 为准。
 
 ## 编译、打包与烧录
 
@@ -114,8 +113,7 @@ build/           CMake/Ninja 构建产物
 
 - 优先使用 `hardware/prism_h7_Netlist_V1.0.tel` 核对板级网络、引脚和器件连接。
 - 使用 `hardware/stm32h723vg.pdf` 查询 STM32H723 系列的电气、封装、复用功能和时序信息。
-- 使用 `cube.ioc` 核对当前 MCU 型号、引脚复用、时钟树和 CubeMX 外设配置；当前配置包含 DCMI、DFSDM1、FMC、I2C2、I2C4、I2S2、OCTOSPI1/2、UART4、USART1 和 USB Device CDC。
-- 涉及硬件行为时，交叉核对网表、`cube.ioc` 与实际驱动代码；发现三者不一致时明确指出，不凭文件名或历史结论猜测。
+- 涉及硬件行为时，交叉核对网表与实际驱动代码；发现二者不一致时明确指出，不凭文件名或历史结论猜测。
 
 ## PSRAM 使用约束
 
@@ -175,7 +173,7 @@ build/           CMake/Ninja 构建产物
 - 普通的 `core/`、`driver/`、`tasks/`、`test/`、`utils/`、USB App/Target 源文件由 CMake glob 自动收集；新增目录、HAL 文件或 FreeRTOS 文件仍需显式更新 `CMakeLists.txt`。
 - `src/utils/user_fs.c` 当前被明确排除，因为依赖的 FatFs、MD5 和块设备模块尚未移入本项目；不要在依赖未补齐时启用它。
 - `CMakePresets.json` 的 preset 输出位于 `build/<Preset>`，而 `build.bat` 直接使用 `build/`。描述或排查产物时先确认使用的是哪种构建入口。
-- 修改芯片型号、浮点 ABI、启动文件或内存布局时，同时核对工具链文件、编译定义、启动汇编、链接脚本、J-Link 配置和 `cube.ioc`，避免配置互相矛盾。
+- 修改芯片型号、浮点 ABI、启动文件或内存布局时，同时核对工具链文件、编译定义、启动汇编、链接脚本和 J-Link 配置，避免配置互相矛盾。
 
 ## 常见问题
 
