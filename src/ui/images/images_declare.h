@@ -18,6 +18,5 @@ extern const lv_img_dsc_t img_wifi_signal_weak2;
 extern const lv_img_dsc_t img_wifi_signal_weak3;
 extern const lv_img_dsc_t img_lora_signal;
 extern const lv_img_dsc_t img_lock;
-extern const lv_img_dsc_t img_lv_demo_music_cover_1;
 
 #endif

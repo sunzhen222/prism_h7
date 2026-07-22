@@ -50,6 +50,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
     SIMULATOR
     USER_UTILS_ENABLE_CJSON
     SIMULATOR_FLASH_FILE="${CMAKE_SOURCE_DIR}/simulator_flash.bin"
+    SIMULATOR_UDISK_DIR="${CMAKE_SOURCE_DIR}/udisk"
 )
 
 target_compile_options(${PROJECT_NAME} PRIVATE
@@ -88,6 +89,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 add_subdirectory(${LVGL_DIR})
 target_compile_definitions(lvgl PRIVATE SIMULATOR)
 target_compile_options(lvgl PRIVATE $<$<COMPILE_LANGUAGE:C>:-Wno-unused-parameter>)
+target_include_directories(lvgl PRIVATE ${UTILS_DIR})
 
 target_link_directories(${PROJECT_NAME} PRIVATE ${SDL2_LIBRARY_DIRS})
 target_link_options(${PROJECT_NAME} PRIVATE ${SDL2_LDFLAGS_OTHER})

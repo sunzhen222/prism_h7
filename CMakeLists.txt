@@ -158,6 +158,7 @@ target_compile_definitions(lvgl PRIVATE
 
 target_include_directories(lvgl PRIVATE
     ${CORE_DIR}
+    ${UTILS_DIR}
     ${HAL_DRIVER_DIR}/Inc
     ${HAL_DRIVER_DIR}/Inc/Legacy
     ${CMSIS_DIR}/Device/ST/STM32H7xx/Include

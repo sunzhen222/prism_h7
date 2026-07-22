@@ -4,7 +4,8 @@
 #include <string.h>
 
 #include "background_task.h"
-#include "images_declare.h"
+#include "bmp_image.h"
+#include "src/misc/cache/instance/lv_image_cache.h"
 #include "navigation_bar.h"
 #include "status_bar.h"
 #include "user_memory.h"
@@ -22,6 +23,15 @@
 #define MUSIC_SPECTRUM_BAR_COUNT 40
 #define MUSIC_LIST_TOP           435
 #define MUSIC_LIST_ROW_HEIGHT    54
+#define MUSIC_COVER_WIDTH        144
+#define MUSIC_COVER_HEIGHT       144
+#define MUSIC_COVER_DATA_BYTES   (MUSIC_COVER_WIDTH * MUSIC_COVER_HEIGHT * 3)
+
+#ifdef SIMULATOR
+#define MUSIC_COVER_PATH SIMULATOR_UDISK_DIR "/music_cover.bmp"
+#else
+#define MUSIC_COVER_PATH "0:/music_cover.bmp"
+#endif
 
 typedef struct {
     char path[MUSIC_PATH_LENGTH];
@@ -40,7 +50,10 @@ typedef struct {
     lv_obj_t *playLabel;
     lv_obj_t *slider;
     lv_obj_t *timeLabel;
+    lv_obj_t *albumImage;
     lv_timer_t *animationTimer;
+    lv_image_dsc_t albumImageDsc;
+    uint8_t *albumImageData;
     MusicTrack_t tracks[MUSIC_TRACK_MAX];
     uint32_t trackCount;
     uint32_t currentTrack;
@@ -134,6 +147,11 @@ static void MusicPageDeinit(void)
     if (values->animationTimer != NULL) {
         lv_timer_delete(values->animationTimer);
     }
+    if (values->albumImageData != NULL) {
+        lv_image_set_src(values->albumImage, NULL);
+        lv_image_cache_drop(&values->albumImageDsc);
+        EXT_FREE(values->albumImageData);
+    }
     SRAM_FREE(values);
 }
 
@@ -225,7 +243,6 @@ static void SetTrackFallback(MusicTrack_t *track)
 
 static void CreatePlayer(MusicPageValues_t *values)
 {
-    lv_obj_t *albumImage;
     lv_obj_t *button;
     lv_obj_t *handle;
     lv_obj_t *handleLine;
@@ -252,9 +269,21 @@ static void CreatePlayer(MusicPageValues_t *values)
     lv_obj_add_event_cb(values->spectrum, SpectrumDrawHandler,
                         LV_EVENT_DRAW_MAIN, values);
 
-    albumImage = lv_image_create(values->spectrum);
-    lv_image_set_src(albumImage, &img_lv_demo_music_cover_1);
-    lv_obj_center(albumImage);
+    values->albumImageData = EXT_MALLOC(MUSIC_COVER_DATA_BYTES);
+    BmpLoadCenteredRgb565A8(MUSIC_COVER_PATH, MUSIC_COVER_WIDTH,
+                            MUSIC_COVER_HEIGHT, values->albumImageData);
+    memset(&values->albumImageDsc, 0, sizeof(values->albumImageDsc));
+    values->albumImageDsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    values->albumImageDsc.header.cf = LV_COLOR_FORMAT_RGB565A8;
+    values->albumImageDsc.header.w = MUSIC_COVER_WIDTH;
+    values->albumImageDsc.header.h = MUSIC_COVER_HEIGHT;
+    values->albumImageDsc.header.stride = MUSIC_COVER_WIDTH * 2;
+    values->albumImageDsc.data_size = MUSIC_COVER_DATA_BYTES;
+    values->albumImageDsc.data = (const uint8_t *)values->albumImageData;
+
+    values->albumImage = lv_image_create(values->spectrum);
+    lv_image_set_src(values->albumImage, &values->albumImageDsc);
+    lv_obj_center(values->albumImage);
 
     button = CreateControlButton(values->content, LV_SYMBOL_PREV, -72);
     lv_obj_add_event_cb(button, PreviousButtonHandler, LV_EVENT_CLICKED,
