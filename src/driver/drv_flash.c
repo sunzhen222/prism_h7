@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "cmsis_os2.h"
 #include "drv_qspi.h"
 #include "drv_rng.h"
 #include "main.h"
@@ -41,6 +42,8 @@ static bool FlashEnableQuadMode(void);
 static bool FlashReadId(void);
 static bool FlashEnableMemoryMapped(void);
 static bool FlashDisableMemoryMapped(void);
+static bool FlashLockScheduler(int32_t *lockState);
+static void FlashRestoreScheduler(int32_t lockState);
 static bool FlashWriteEnable(void);
 static bool FlashEraseSectorIndirect(uint32_t offset);
 static bool FlashProgramIndirect(uint32_t offset, const uint8_t *data,
@@ -76,34 +79,60 @@ uint32_t FlashJedecId(void)
 
 bool FlashEraseSector(uint32_t offset)
 {
+    int32_t lockState;
+    bool schedulerReady;
+    bool mappingDisabled;
     bool operationOk;
     bool mappingOk;
 
     if ((offset >= FLASH_SIZE_BYTES) ||
-            ((offset % FLASH_SECTOR_BYTES) != 0U) ||
-            !FlashDisableMemoryMapped()) {
+            ((offset % FLASH_SECTOR_BYTES) != 0)) {
+        return false;
+    }
+
+    schedulerReady = FlashLockScheduler(&lockState);
+    if (!schedulerReady) {
+        return false;
+    }
+    mappingDisabled = FlashDisableMemoryMapped();
+    if (!mappingDisabled) {
+        FlashRestoreScheduler(lockState);
         return false;
     }
 
     operationOk = FlashEraseSectorIndirect(offset);
     mappingOk = FlashEnableMemoryMapped();
+    FlashRestoreScheduler(lockState);
     return operationOk && mappingOk;
 }
 
 bool FlashProgram(uint32_t offset, const void *data, size_t length)
 {
+    int32_t lockState;
+    bool schedulerReady;
+    bool mappingDisabled;
     bool operationOk;
     bool mappingOk;
 
     if (((data == NULL) && (length != 0U)) ||
             (offset > FLASH_SIZE_BYTES) ||
-            (length > (FLASH_SIZE_BYTES - offset)) ||
-            !FlashDisableMemoryMapped()) {
+            (length > (FLASH_SIZE_BYTES - offset))) {
+        return false;
+    }
+
+    schedulerReady = FlashLockScheduler(&lockState);
+    if (!schedulerReady) {
+        return false;
+    }
+    mappingDisabled = FlashDisableMemoryMapped();
+    if (!mappingDisabled) {
+        FlashRestoreScheduler(lockState);
         return false;
     }
 
     operationOk = FlashProgramIndirect(offset, data, length);
     mappingOk = FlashEnableMemoryMapped();
+    FlashRestoreScheduler(lockState);
     return operationOk && mappingOk;
 }
 
@@ -296,6 +325,35 @@ static bool FlashEnableMemoryMapped(void)
 static bool FlashDisableMemoryMapped(void)
 {
     return HAL_OSPI_Abort(&hospi1) == HAL_OK;
+}
+
+static bool FlashLockScheduler(int32_t *lockState)
+{
+    int32_t result;
+    osKernelState_t kernelState;
+
+    *lockState = -1;
+    kernelState = osKernelGetState();
+    if (kernelState == osKernelLocked) {
+        return true;
+    }
+    if (kernelState != osKernelRunning) {
+        return true;
+    }
+
+    result = osKernelLock();
+    if (result < 0) {
+        return false;
+    }
+    *lockState = result;
+    return true;
+}
+
+static void FlashRestoreScheduler(int32_t lockState)
+{
+    if (lockState >= 0) {
+        osKernelRestoreLock(lockState);
+    }
 }
 
 static bool FlashWriteEnable(void)

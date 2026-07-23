@@ -3,18 +3,24 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "cJSON.h"
 #include "cmsis_os2.h"
+#include "crc.h"
+#include "ff.h"
 #include "ring_buffer.h"
 #include "stm32h7xx_hal.h"
 #include "test_cmd.h"
 #include "usb_device.h"
 #include "usbd_cdc_if.h"
 #include "user_assert.h"
+#include "user_fs.h"
 #include "user_memory.h"
 #include "user_msg.h"
 
 #define USB_CDC_RING_BUFFER_LEN 1536U
 #define USB_CDC_TX_BUFFER_LEN   256U
+#define USB_UPDATE_CHECK_DELAY  1000
+#define USB_UPDATE_BUFFER_SIZE  1024
 
 typedef enum {
     USB_CDC_TX_IDLE = 0,
@@ -27,6 +33,9 @@ extern PCD_HandleTypeDef hpcd_USB_OTG_HS;
 static void UsbTask(void *argument);
 static void UsbTestFunc(int argc, char *argv[]);
 static void UsbCdcSendFromRingBuffer(void);
+static void UsbCheckUpdateFile(void);
+static bool UsbUpdateFileValid(FIL *file);
+static bool UsbUpdateFileRead(FIL *file, void *buffer, UINT length);
 
 static osThreadId_t g_usbTaskId;
 static RingBuffer_t g_usbCdcRingBuffer;
@@ -34,6 +43,8 @@ static uint8_t *g_usbCdcRingRawBuffer;
 static uint8_t *g_usbCdcTxBuffer;
 static uint32_t g_usbCdcTxLength;
 static volatile UsbCdcTxState_t g_usbCdcTxState = USB_CDC_TX_IDLE;
+static bool g_usbUpdateCheckPending;
+static uint32_t g_usbStorageWriteTick;
 
 void CreateUsbTask(void)
 {
@@ -75,6 +86,22 @@ void UsbIrqHandler(void)
     }
 }
 
+void UsbMscStorageWriteStarted(void)
+{
+    g_usbUpdateCheckPending = false;
+}
+
+void UsbMscStorageWriteCompleted(void)
+{
+    g_usbStorageWriteTick = HAL_GetTick();
+    g_usbUpdateCheckPending = true;
+}
+
+void UsbMscStorageSyncCompleted(void)
+{
+    UsbMscStorageWriteCompleted();
+}
+
 static void UsbTask(void *argument)
 {
     Message_t message;
@@ -92,8 +119,17 @@ static void UsbTask(void *argument)
     MX_USB_DEVICE_Init();
 
     while (1) {
-        uint32_t timeout = (g_usbCdcTxState == USB_CDC_TX_READY) ? 1U : 10000U;
-        osStatus_t status = osMessageQueueGet(g_usbQueue, &message, NULL, timeout);
+        uint32_t timeout;
+        osStatus_t status;
+
+        if (g_usbUpdateCheckPending) {
+            timeout = 10;
+        } else if (g_usbCdcTxState == USB_CDC_TX_READY) {
+            timeout = 1;
+        } else {
+            timeout = 10000;
+        }
+        status = osMessageQueueGet(g_usbQueue, &message, NULL, timeout);
 
         if (status == osOK) {
             switch (message.id) {
@@ -119,7 +155,173 @@ static void UsbTask(void *argument)
         if (g_usbCdcTxState != USB_CDC_TX_ACTIVE) {
             UsbCdcSendFromRingBuffer();
         }
+        UsbCheckUpdateFile();
     }
+}
+
+static void UsbCheckUpdateFile(void)
+{
+    FIL file;
+    FRESULT result;
+    FSIZE_t fileSize;
+    uint32_t currentTick;
+    bool fileValid;
+    bool refreshOk;
+
+    if (!g_usbUpdateCheckPending) {
+        return;
+    }
+
+    currentTick = HAL_GetTick();
+    if ((currentTick - g_usbStorageWriteTick) < USB_UPDATE_CHECK_DELAY) {
+        return;
+    }
+    g_usbUpdateCheckPending = false;
+
+    refreshOk = FsRefresh();
+    if (!refreshOk) {
+        return;
+    }
+    result = f_open(&file, "0:update.bin", FA_OPEN_EXISTING | FA_READ);
+    if (result != FR_OK) {
+        return;
+    }
+
+    fileSize = f_size(&file);
+    fileValid = UsbUpdateFileValid(&file);
+    f_close(&file);
+    if (!fileValid) {
+        return;
+    }
+
+    printf("usb update file detected, size=%lu\n", (unsigned long)fileSize);
+    NVIC_SystemReset();
+}
+
+static bool UsbUpdateFileValid(FIL *file)
+{
+    cJSON *crcJson;
+    cJSON *fileSizeJson;
+    cJSON *json = NULL;
+    cJSON *markJson;
+    uint8_t *buffer;
+    FSIZE_t fileLength;
+    FSIZE_t fileOffset;
+    FSIZE_t payloadOffset;
+    uint32_t calculatedCrc;
+    uint32_t expectedCrc;
+    uint32_t jsonLength;
+    uint32_t payloadSize;
+    uint32_t readLength;
+    uint32_t remaining;
+    uint32_t segmentCount = 0;
+    FRESULT result;
+    int fileMarkCompare;
+    int updateMarkCompare;
+    bool crcIsNumber;
+    bool fileSizeIsNumber;
+    bool markIsString;
+    bool readOk;
+    bool valid = false;
+
+    buffer = SRAM_MALLOC(USB_UPDATE_BUFFER_SIZE);
+    if (buffer == NULL) {
+        return false;
+    }
+
+    fileLength = f_size(file);
+    result = f_lseek(file, 0);
+    if (result != FR_OK) {
+        goto cleanup;
+    }
+
+    fileOffset = f_tell(file);
+    while (fileOffset < fileLength) {
+        readOk = UsbUpdateFileRead(file, &jsonLength, sizeof(jsonLength));
+        if (!readOk || (jsonLength == 0) ||
+                (jsonLength >= USB_UPDATE_BUFFER_SIZE)) {
+            goto cleanup;
+        }
+
+        readOk = UsbUpdateFileRead(file, buffer, jsonLength + 1);
+        if (!readOk || (buffer[jsonLength] != '\0')) {
+            goto cleanup;
+        }
+
+        json = cJSON_Parse((char *)buffer);
+        if (json == NULL) {
+            goto cleanup;
+        }
+        markJson = cJSON_GetObjectItem(json, "mark");
+        fileSizeJson = cJSON_GetObjectItem(json, "fileSize");
+        crcJson = cJSON_GetObjectItem(json, "crc32");
+        markIsString = cJSON_IsString(markJson);
+        fileSizeIsNumber = cJSON_IsNumber(fileSizeJson);
+        crcIsNumber = cJSON_IsNumber(crcJson);
+        if (!markIsString || !fileSizeIsNumber || !crcIsNumber ||
+                (fileSizeJson->valuedouble < 0) ||
+                (fileSizeJson->valuedouble > UINT32_MAX) ||
+                (crcJson->valuedouble < 0) ||
+                (crcJson->valuedouble > UINT32_MAX)) {
+            goto cleanup;
+        }
+
+        updateMarkCompare = strcmp(markJson->valuestring, "~update!");
+        fileMarkCompare = strcmp(markJson->valuestring, "~file!");
+        if ((updateMarkCompare != 0) && (fileMarkCompare != 0)) {
+            goto cleanup;
+        }
+
+        payloadSize = (uint32_t)fileSizeJson->valuedouble;
+        expectedCrc = (uint32_t)crcJson->valuedouble;
+        cJSON_Delete(json);
+        json = NULL;
+
+        payloadOffset = f_tell(file);
+        if ((payloadOffset > fileLength) ||
+                (payloadSize > (fileLength - payloadOffset))) {
+            goto cleanup;
+        }
+
+        calculatedCrc = 0;
+        remaining = payloadSize;
+        while (remaining > 0) {
+            readLength = remaining;
+            if (readLength > USB_UPDATE_BUFFER_SIZE) {
+                readLength = USB_UPDATE_BUFFER_SIZE;
+            }
+
+            readOk = UsbUpdateFileRead(file, buffer, readLength);
+            if (!readOk) {
+                goto cleanup;
+            }
+            calculatedCrc = crc32_ieee(calculatedCrc, buffer, readLength);
+            remaining -= readLength;
+        }
+        if (calculatedCrc != expectedCrc) {
+            goto cleanup;
+        }
+        segmentCount++;
+        fileOffset = f_tell(file);
+    }
+
+    valid = (segmentCount > 0) && (fileOffset == fileLength);
+
+cleanup:
+    if (json != NULL) {
+        cJSON_Delete(json);
+    }
+    SRAM_FREE(buffer);
+    return valid;
+}
+
+static bool UsbUpdateFileRead(FIL *file, void *buffer, UINT length)
+{
+    UINT bytesRead;
+    FRESULT result;
+
+    result = f_read(file, buffer, length, &bytesRead);
+    return (result == FR_OK) && (bytesRead == length);
 }
 
 static void UsbCdcSendFromRingBuffer(void)

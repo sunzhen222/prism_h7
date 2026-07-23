@@ -52,6 +52,22 @@ void FsMount(void)
     }
 }
 
+bool FsRefresh(void)
+{
+    int lockResult;
+
+    lockResult = ff_mutex_take(0);
+    if (lockResult == 0) {
+        printf("filesystem refresh lock failed\n");
+        return false;
+    }
+
+    g_spiFlashFs.fs_type = 0;
+    g_spiFlashFs.winsect = (LBA_t) -1;
+    ff_mutex_give(0);
+    return true;
+}
+
 bool FsSdMount(void)
 {
     FRESULT res;

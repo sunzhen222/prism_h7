@@ -13,6 +13,7 @@
 #include <stdbool.h>
 
 void FsMount(void);
+bool FsRefresh(void);
 bool FsSdMount(void);
 void FsSdUnmount(void);
 bool FsSdIsMounted(void);

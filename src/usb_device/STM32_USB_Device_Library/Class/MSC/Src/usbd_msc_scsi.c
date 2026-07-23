@@ -27,9 +27,6 @@ EndBSPDependencies */
 #include "usbd_msc_scsi.h"
 #include "usbd_msc.h"
 #include "usbd_msc_data.h"
-#include "user_fs.h"
-
-#define AUTO_REBOOT_AFTER_COPY_FILE
 
 
 /** @addtogroup STM32_USB_DEVICE_LIBRARY
@@ -92,6 +89,7 @@ static int8_t SCSI_ModeSense6(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *pa
 static int8_t SCSI_ModeSense10(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *params);
 static int8_t SCSI_Write10(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *params);
 static int8_t SCSI_Write12(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *params);
+static int8_t SCSI_SynchronizeCache10(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *params);
 static int8_t SCSI_Read10(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *params);
 static int8_t SCSI_Read12(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *params);
 static int8_t SCSI_Verify10(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *params);
@@ -128,32 +126,6 @@ int8_t SCSI_ProcessCmd(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *cmd)
     if (hmsc == NULL) {
         return -1;
     }
-#ifdef AUTO_REBOOT_AFTER_COPY_FILE
-    static uint8_t lastCommand[2] = {0U};
-
-    if ((cmd[0] == SCSI_TEST_UNIT_READY) &&
-            (lastCommand[0] == SCSI_TEST_UNIT_READY) &&
-            (lastCommand[1] == SCSI_WRITE10)) {
-        FIL file;
-        FRESULT result;
-        FSIZE_t fileSize;
-
-        FsMount();
-        result = f_open(&file, "0:update.bin", FA_OPEN_EXISTING | FA_READ);
-        if (result == FR_OK) {
-            fileSize = f_size(&file);
-            (void)f_close(&file);
-            printf("usb update file detected, size=%lu\n",
-                   (unsigned long)fileSize);
-            if (fileSize > 0U) {
-                NVIC_SystemReset();
-            }
-        }
-    }
-    lastCommand[1] = lastCommand[0];
-    lastCommand[0] = cmd[0];
-#endif
-
     switch (cmd[0]) {
     case SCSI_TEST_UNIT_READY:
         ret = SCSI_TestUnitReady(pdev, lun, cmd);
@@ -209,6 +181,10 @@ int8_t SCSI_ProcessCmd(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *cmd)
 
     case SCSI_WRITE12:
         ret = SCSI_Write12(pdev, lun, cmd);
+        break;
+
+    case SCSI_SYNCHRONIZE_CACHE10:
+        ret = SCSI_SynchronizeCache10(pdev, lun, cmd);
         break;
 
     case SCSI_VERIFY10:
@@ -599,7 +575,7 @@ void SCSI_SenseCode(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t sKey, uint8_t
   */
 static int8_t SCSI_StartStopUnit(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *params)
 {
-    UNUSED(lun);
+    int8_t syncResult;
     USBD_MSC_BOT_HandleTypeDef *hmsc = (USBD_MSC_BOT_HandleTypeDef *)pdev->pClassDataCmsit[pdev->classId];
 
     if (hmsc == NULL) {
@@ -615,6 +591,11 @@ static int8_t SCSI_StartStopUnit(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t 
     if ((params[4] & 0x3U) == 0x1U) { /* START=1 */
         hmsc->scsi_medium_state = SCSI_MEDIUM_UNLOCKED;
     } else if ((params[4] & 0x3U) == 0x2U) { /* START=0 and LOEJ Load Eject=1 */
+        syncResult = ((USBD_StorageTypeDef *)pdev->pUserData[pdev->classId])->Sync(lun);
+        if (syncResult != USBD_OK) {
+            SCSI_SenseCode(pdev, lun, HARDWARE_ERROR, WRITE_FAULT);
+            return -1;
+        }
         hmsc->scsi_medium_state = SCSI_MEDIUM_EJECTED;
     } else if ((params[4] & 0x3U) == 0x3U) { /* START=1 and LOEJ Load Eject=1 */
         hmsc->scsi_medium_state = SCSI_MEDIUM_UNLOCKED;
@@ -623,6 +604,30 @@ static int8_t SCSI_StartStopUnit(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t 
     }
     hmsc->bot_data_length = 0U;
 
+    return 0;
+}
+
+static int8_t SCSI_SynchronizeCache10(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *params)
+{
+    int8_t syncResult;
+    USBD_MSC_BOT_HandleTypeDef *hmsc = (USBD_MSC_BOT_HandleTypeDef *)pdev->pClassDataCmsit[pdev->classId];
+
+    UNUSED(params);
+    if (hmsc == NULL) {
+        return -1;
+    }
+    if (hmsc->cbw.dDataLength != 0) {
+        SCSI_SenseCode(pdev, lun, ILLEGAL_REQUEST, INVALID_CDB);
+        return -1;
+    }
+
+    syncResult = ((USBD_StorageTypeDef *)pdev->pUserData[pdev->classId])->Sync(lun);
+    if (syncResult != USBD_OK) {
+        SCSI_SenseCode(pdev, lun, HARDWARE_ERROR, WRITE_FAULT);
+        return -1;
+    }
+
+    hmsc->bot_data_length = 0;
     return 0;
 }
 

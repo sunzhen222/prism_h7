@@ -63,6 +63,7 @@ extern "C" {
 #define SCSI_TEST_UNIT_READY                        0x00U
 #define SCSI_WRITE6                                 0x0AU
 #define SCSI_WRITE10                                0x2AU
+#define SCSI_SYNCHRONIZE_CACHE10                    0x35
 #define SCSI_WRITE12                                0xAAU
 #define SCSI_WRITE16                                0x8AU
 
