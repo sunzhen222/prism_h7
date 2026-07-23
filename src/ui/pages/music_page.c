@@ -1,27 +1,18 @@
 #include "page.h"
 
-#include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 
-#include "background_task.h"
 #include "bmp_image.h"
-#include "src/misc/cache/instance/lv_image_cache.h"
 #include "navigation_bar.h"
+#include "play_music.h"
+#include "src/misc/cache/instance/lv_image_cache.h"
 #include "status_bar.h"
 #include "user_memory.h"
 #include "user_utils.h"
 
-#ifndef SIMULATOR
-#include "ff.h"
-#include "user_fs.h"
-#endif
-
-#define MUSIC_TRACK_MAX          8
-#define MUSIC_PATH_LENGTH        266
-#define MUSIC_TITLE_LENGTH       64
-#define MUSIC_INFO_LENGTH        48
 #define MUSIC_SPECTRUM_BAR_COUNT 40
-#define MUSIC_LIST_TOP           435
+#define MUSIC_LIST_TOP           470
 #define MUSIC_LIST_ROW_HEIGHT    54
 #define MUSIC_COVER_WIDTH        144
 #define MUSIC_COVER_HEIGHT       144
@@ -30,16 +21,8 @@
 #ifdef SIMULATOR
 #define MUSIC_COVER_PATH SIMULATOR_UDISK_DIR "/music_cover.bmp"
 #else
-#define MUSIC_COVER_PATH "0:/music_cover.bmp"
+#define MUSIC_COVER_PATH "1:/music_cover.bmp"
 #endif
-
-typedef struct {
-    char path[MUSIC_PATH_LENGTH];
-    char title[MUSIC_TITLE_LENGTH];
-    char artist[MUSIC_INFO_LENGTH];
-    char album[MUSIC_INFO_LENGTH];
-    uint32_t durationSeconds;
-} MusicTrack_t;
 
 typedef struct {
     lv_obj_t *viewport;
@@ -48,49 +31,35 @@ typedef struct {
     lv_obj_t *titleLabel;
     lv_obj_t *infoLabel;
     lv_obj_t *playLabel;
-    lv_obj_t *slider;
+    lv_obj_t *progressSlider;
     lv_obj_t *timeLabel;
     lv_obj_t *albumImage;
     lv_timer_t *animationTimer;
     lv_image_dsc_t albumImageDsc;
     uint8_t *albumImageData;
-    MusicTrack_t tracks[MUSIC_TRACK_MAX];
     uint32_t trackCount;
     uint32_t currentTrack;
-    uint32_t elapsedDeciseconds;
     uint16_t spectrumPhase;
-    bool playing;
 } MusicPageValues_t;
 
 static void MusicPageInit(void);
 static void MusicPageDeinit(void);
 static void MusicPageMsgHandler(uint32_t code, void *data, uint32_t dataLen);
-static void LoadTracks(MusicPageValues_t *values);
-static void UpdateTrackDisplay(MusicPageValues_t *values);
 static void CreatePlayer(MusicPageValues_t *values);
 static void CreateTrackList(MusicPageValues_t *values);
 static lv_obj_t *CreateControlButton(lv_obj_t *parent, const char *symbol,
                                      int32_t x);
-static void StartCurrentTrack(MusicPageValues_t *values);
-static void SelectAdjacentTrack(MusicPageValues_t *values, bool next);
+static void UpdateTrackDisplay(MusicPageValues_t *values);
+static void UpdatePlaybackDisplay(MusicPageValues_t *values);
 static void PlayButtonHandler(lv_event_t *event);
 static void PreviousButtonHandler(lv_event_t *event);
 static void NextButtonHandler(lv_event_t *event);
 static void TrackButtonHandler(lv_event_t *event);
 static void AllTracksHandler(lv_event_t *event);
-static void SliderHandler(lv_event_t *event);
+static void VolumeSliderHandler(lv_event_t *event);
 static void AnimationTimerHandler(lv_timer_t *timer);
 static void SpectrumDrawHandler(lv_event_t *event);
 static void UpdateTimeLabel(MusicPageValues_t *values);
-
-#ifndef SIMULATOR
-static void SetTrackFallback(MusicTrack_t *track);
-static void ReadTrackMetadata(MusicTrack_t *track);
-static uint32_t DecodeSyncSafe(const uint8_t *bytes);
-static uint32_t DecodeBigEndian(const uint8_t *bytes);
-static void DecodeId3Text(const uint8_t *data, uint32_t dataLength,
-                          char *text, size_t textLength);
-#endif
 
 Page_t g_musicPage = {
     .init = MusicPageInit,
@@ -110,7 +79,8 @@ static void MusicPageInit(void)
     lv_obj_set_user_data(GetPageBackground(), values);
 
     CreateGeneralNavigationBar();
-    LoadTracks(values);
+    values->trackCount = PlayMusicGetTrackCount();
+    values->currentTrack = PlayMusicGetCurrentIndex();
 
     values->viewport = lv_obj_create(GetPageBackground());
     lv_obj_remove_style_all(values->viewport);
@@ -162,90 +132,13 @@ static void MusicPageMsgHandler(uint32_t code, void *data, uint32_t dataLen)
     UNUSED(dataLen);
 }
 
-static void LoadTracks(MusicPageValues_t *values)
-{
-#ifdef SIMULATOR
-    static const MusicTrack_t demoTracks[] = {
-        {"demo/cloud.mp3", "Clouds", "LVGL", "Night Drive", 215},
-        {"demo/sea.mp3", "Ocean Waves", "The Pocket Band", "Blue", 188},
-        {"demo/road.mp3", "Long Road", "Cipher Node", "Signals", 242},
-        {"demo/light.mp3", "City Lights", "LVGL", "Night Drive", 196},
-        {"demo/home.mp3", "Coming Home", "The Pocket Band", "Blue", 221},
-    };
-
-    values->trackCount = sizeof(demoTracks) / sizeof(demoTracks[0]);
-    memcpy(values->tracks, demoTracks, sizeof(demoTracks));
-#else
-    char (*filePaths)[FF_LFN_BUF + 10];
-    uint32_t lowerCount;
-    uint32_t upperCount;
-    uint32_t remainingCount;
-    int32_t findResult;
-
-    filePaths = SRAM_MALLOC(sizeof(*filePaths) * MUSIC_TRACK_MAX);
-    lowerCount = 0;
-    findResult = FindSuffixFiles("0:", ".mp3",
-                                 filePaths,
-                                 &lowerCount, MUSIC_TRACK_MAX);
-    if (findResult != 0) {
-        lowerCount = 0;
-    }
-    values->trackCount = lowerCount;
-    remainingCount = MUSIC_TRACK_MAX - values->trackCount;
-    if (remainingCount > 0) {
-        upperCount = 0;
-        findResult = FindSuffixFiles("0:", ".MP3",
-                                     &filePaths[values->trackCount],
-                                     &upperCount, remainingCount);
-        if (findResult == 0) {
-            values->trackCount += upperCount;
-        }
-    }
-    for (uint32_t index = 0; index < values->trackCount; index++) {
-        snprintf(values->tracks[index].path,
-                 sizeof(values->tracks[index].path), "%s", filePaths[index]);
-        SetTrackFallback(&values->tracks[index]);
-        ReadTrackMetadata(&values->tracks[index]);
-    }
-    SRAM_FREE(filePaths);
-#endif
-
-    if (values->trackCount == 0) {
-        strcpy(values->tracks[0].path, "");
-        strcpy(values->tracks[0].title, "No MP3 files");
-        strcpy(values->tracks[0].artist, "Insert an SD card");
-        strcpy(values->tracks[0].album, "Unknown album");
-        values->trackCount = 1;
-    }
-}
-
-#ifndef SIMULATOR
-static void SetTrackFallback(MusicTrack_t *track)
-{
-    const char *fileName;
-    const char *slash;
-    size_t titleLength;
-
-    slash = strrchr(track->path, '/');
-    if (slash == NULL) {
-        slash = strrchr(track->path, ':');
-    }
-    fileName = slash == NULL ? track->path : slash + 1;
-    snprintf(track->title, sizeof(track->title), "%s", fileName);
-    titleLength = strlen(track->title);
-    if ((titleLength > 4) && (track->title[titleLength - 4] == '.')) {
-        track->title[titleLength - 4] = '\0';
-    }
-    strcpy(track->artist, "Unknown artist");
-    strcpy(track->album, "Unknown album");
-}
-#endif
-
 static void CreatePlayer(MusicPageValues_t *values)
 {
     lv_obj_t *button;
     lv_obj_t *handle;
     lv_obj_t *handleLine;
+    lv_obj_t *volumeLabel;
+    lv_obj_t *volumeSlider;
 
     values->titleLabel = lv_label_create(values->content);
     lv_obj_set_width(values->titleLabel, 280);
@@ -294,18 +187,18 @@ static void CreatePlayer(MusicPageValues_t *values)
     button = CreateControlButton(values->content, LV_SYMBOL_NEXT, 72);
     lv_obj_add_event_cb(button, NextButtonHandler, LV_EVENT_CLICKED, values);
 
-    values->slider = lv_slider_create(values->content);
-    lv_obj_set_size(values->slider, 244, 5);
-    lv_obj_align(values->slider, LV_ALIGN_TOP_MID, 0, 337);
-    lv_slider_set_range(values->slider, 0, 1000);
-    lv_obj_set_style_bg_color(values->slider, lv_color_hex(0x34304e),
+    values->progressSlider = lv_slider_create(values->content);
+    lv_obj_set_size(values->progressSlider, 244, 5);
+    lv_obj_align(values->progressSlider, LV_ALIGN_TOP_MID, 0, 337);
+    lv_slider_set_range(values->progressSlider, 0, 1000);
+    lv_obj_remove_flag(values->progressSlider, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(values->progressSlider, lv_color_hex(0x34304e),
                               LV_PART_MAIN);
-    lv_obj_set_style_bg_color(values->slider, lv_color_hex(0x7b61ff),
+    lv_obj_set_style_bg_color(values->progressSlider, lv_color_hex(0x7b61ff),
                               LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(values->slider, lv_color_white(), LV_PART_KNOB);
-    lv_obj_set_style_pad_all(values->slider, 4, LV_PART_KNOB);
-    lv_obj_add_event_cb(values->slider, SliderHandler,
-                        LV_EVENT_VALUE_CHANGED, values);
+    lv_obj_set_style_bg_color(values->progressSlider, lv_color_white(),
+                              LV_PART_KNOB);
+    lv_obj_set_style_pad_all(values->progressSlider, 4, LV_PART_KNOB);
 
     values->timeLabel = lv_label_create(values->content);
     lv_obj_set_width(values->timeLabel, 244);
@@ -313,11 +206,27 @@ static void CreatePlayer(MusicPageValues_t *values)
     lv_obj_set_style_text_color(values->timeLabel, lv_color_hex(0x8a86b8), 0);
     lv_obj_align(values->timeLabel, LV_ALIGN_TOP_MID, 0, 352);
 
+    volumeLabel = lv_label_create(values->content);
+    lv_label_set_text(volumeLabel, LV_SYMBOL_VOLUME_MAX);
+    lv_obj_set_style_text_color(volumeLabel, lv_color_hex(0x8a86b8), 0);
+    lv_obj_align(volumeLabel, LV_ALIGN_TOP_LEFT, 27, 383);
+
+    volumeSlider = lv_slider_create(values->content);
+    lv_obj_set_size(volumeSlider, 220, 5);
+    lv_obj_align(volumeSlider, LV_ALIGN_TOP_RIGHT, -28, 391);
+    lv_slider_set_range(volumeSlider, 0, 100);
+    lv_slider_set_value(volumeSlider, PlayMusicGetVolume(), LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(volumeSlider, lv_color_hex(0x34304e),
+                              LV_PART_MAIN);
+    lv_obj_set_style_bg_color(volumeSlider, lv_color_hex(0x7b61ff),
+                              LV_PART_INDICATOR);
+    lv_obj_add_event_cb(volumeSlider, VolumeSliderHandler,
+                        LV_EVENT_VALUE_CHANGED, NULL);
+
     handle = lv_obj_create(values->content);
     lv_obj_remove_style_all(handle);
     lv_obj_set_size(handle, 160, 52);
-    lv_obj_align(values->content, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_align(handle, LV_ALIGN_TOP_MID, 0, 377);
+    lv_obj_align(handle, LV_ALIGN_TOP_MID, 0, 414);
     lv_obj_add_flag(handle, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(handle, AllTracksHandler, LV_EVENT_CLICKED, values);
 
@@ -334,6 +243,7 @@ static void CreatePlayer(MusicPageValues_t *values)
     lv_obj_align(handleLine, LV_ALIGN_TOP_MID, 0, 29);
 
     UpdateTrackDisplay(values);
+    UpdatePlaybackDisplay(values);
 }
 
 static lv_obj_t *CreateControlButton(lv_obj_t *parent, const char *symbol,
@@ -364,11 +274,27 @@ static void CreateTrackList(MusicPageValues_t *values)
     lv_label_set_text(heading, "ALL TRACKS");
     lv_obj_align(heading, LV_ALIGN_TOP_LEFT, 20, MUSIC_LIST_TOP);
 
+    if (values->trackCount == 0) {
+        lv_obj_t *emptyLabel;
+
+        emptyLabel = lv_label_create(values->content);
+        lv_label_set_text(emptyLabel, "No MP3 files on SD card");
+        lv_obj_set_style_text_color(emptyLabel, lv_color_hex(0x8a86b8), 0);
+        lv_obj_align(emptyLabel, LV_ALIGN_TOP_MID, 0, MUSIC_LIST_TOP + 40);
+        return;
+    }
+
     for (uint32_t index = 0; index < values->trackCount; index++) {
+        PlayMusicTrack_t track;
         lv_obj_t *button;
         lv_obj_t *title;
         lv_obj_t *info;
+        bool found;
 
+        found = PlayMusicGetTrack(index, &track);
+        if (!found) {
+            continue;
+        }
         button = lv_button_create(values->content);
         lv_obj_set_size(button, 280, MUSIC_LIST_ROW_HEIGHT - 6);
         lv_obj_align(button, LV_ALIGN_TOP_MID, 0,
@@ -386,14 +312,13 @@ static void CreateTrackList(MusicPageValues_t *values)
         title = lv_label_create(button);
         lv_obj_set_width(title, 232);
         lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
-        lv_label_set_text(title, values->tracks[index].title);
+        lv_label_set_text(title, track.title);
         lv_obj_align(title, LV_ALIGN_TOP_LEFT, 4, 2);
 
         info = lv_label_create(button);
         lv_obj_set_width(info, 232);
         lv_label_set_long_mode(info, LV_LABEL_LONG_DOT);
-        lv_label_set_text_fmt(info, "%s - %s", values->tracks[index].artist,
-                              values->tracks[index].album);
+        lv_label_set_text_fmt(info, "%s - %s", track.artist, track.album);
         lv_obj_set_style_text_color(info, lv_color_hex(0x8a86b8), 0);
         lv_obj_align(info, LV_ALIGN_BOTTOM_LEFT, 4, -2);
 
@@ -406,99 +331,95 @@ static void CreateTrackList(MusicPageValues_t *values)
 
 static void UpdateTrackDisplay(MusicPageValues_t *values)
 {
-    MusicTrack_t *track;
+    PlayMusicTrack_t track;
+    bool found;
 
-    track = &values->tracks[values->currentTrack];
-    lv_label_set_text(values->titleLabel, track->title);
-    lv_label_set_text_fmt(values->infoLabel, "%s  /  %s", track->artist,
-                          track->album);
-    values->elapsedDeciseconds = 0;
-    lv_slider_set_value(values->slider, 0, LV_ANIM_OFF);
+    values->trackCount = PlayMusicGetTrackCount();
+    values->currentTrack = PlayMusicGetCurrentIndex();
+    found = PlayMusicGetCurrentTrack(&track);
+    if (!found) {
+        lv_label_set_text(values->titleLabel, "No MP3 files");
+        lv_label_set_text(values->infoLabel, "Insert an SD card");
+        lv_slider_set_value(values->progressSlider, 0, LV_ANIM_OFF);
+        UpdateTimeLabel(values);
+        return;
+    }
+
+    lv_label_set_text(values->titleLabel, track.title);
+    lv_label_set_text_fmt(values->infoLabel, "%s  /  %s", track.artist,
+                          track.album);
     UpdateTimeLabel(values);
 }
 
-static void StartCurrentTrack(MusicPageValues_t *values)
+static void UpdatePlaybackDisplay(MusicPageValues_t *values)
 {
-    MusicTrack_t *track;
-    bool sent;
+    PlayMusicState_t state;
 
-    track = &values->tracks[values->currentTrack];
-    if (track->path[0] == '\0') {
-        return;
-    }
-    sent = SendBackgroundMp3Play(track->path);
-    if (!sent) {
-        return;
-    }
-    values->playing = true;
-    lv_label_set_text(values->playLabel, LV_SYMBOL_PAUSE);
-}
-
-static void SelectAdjacentTrack(MusicPageValues_t *values, bool next)
-{
-    if (values->trackCount == 0) {
-        return;
-    }
-    if (next) {
-        values->currentTrack = (values->currentTrack + 1) % values->trackCount;
-    } else if (values->currentTrack == 0) {
-        values->currentTrack = values->trackCount - 1;
+    state = PlayMusicGetState();
+    if (state == PLAY_MUSIC_PLAYING) {
+        lv_label_set_text(values->playLabel, LV_SYMBOL_PAUSE);
     } else {
-        values->currentTrack--;
+        lv_label_set_text(values->playLabel, LV_SYMBOL_PLAY);
     }
-    UpdateTrackDisplay(values);
-    StartCurrentTrack(values);
 }
 
 static void PlayButtonHandler(lv_event_t *event)
 {
     MusicPageValues_t *values;
+    PlayMusicState_t state;
 
     values = lv_event_get_user_data(event);
-    if (!values->playing) {
-        if (values->elapsedDeciseconds == 0) {
-            StartCurrentTrack(values);
-        } else {
-            BackgroundMp3Resume();
-            values->playing = true;
-            lv_label_set_text(values->playLabel, LV_SYMBOL_PAUSE);
-        }
+    state = PlayMusicGetState();
+    if (state == PLAY_MUSIC_PLAYING) {
+        PlayMusicPause();
+    } else if (state == PLAY_MUSIC_PAUSED) {
+        PlayMusicResume();
     } else {
-        BackgroundMp3Pause();
-        values->playing = false;
-        lv_label_set_text(values->playLabel, LV_SYMBOL_PLAY);
+        PlayMusicPlayCurrent();
     }
+    UpdatePlaybackDisplay(values);
 }
 
 static void PreviousButtonHandler(lv_event_t *event)
 {
     MusicPageValues_t *values;
+    bool started;
 
     values = lv_event_get_user_data(event);
-    SelectAdjacentTrack(values, false);
+    started = PlayMusicPlayPrevious();
+    if (started) {
+        UpdateTrackDisplay(values);
+        UpdatePlaybackDisplay(values);
+    }
 }
 
 static void NextButtonHandler(lv_event_t *event)
 {
     MusicPageValues_t *values;
+    bool started;
 
     values = lv_event_get_user_data(event);
-    SelectAdjacentTrack(values, true);
+    started = PlayMusicPlayNext();
+    if (started) {
+        UpdateTrackDisplay(values);
+        UpdatePlaybackDisplay(values);
+    }
 }
 
 static void TrackButtonHandler(lv_event_t *event)
 {
     MusicPageValues_t *values;
     uint32_t trackIndex;
+    bool started;
 
     values = lv_obj_get_user_data(GetPageBackground());
     trackIndex = (uint32_t)(uintptr_t)lv_event_get_user_data(event);
-    if (trackIndex >= values->trackCount) {
+    started = PlayMusicPlay(trackIndex);
+    if (!started) {
         return;
     }
-    values->currentTrack = trackIndex;
     UpdateTrackDisplay(values);
-    StartCurrentTrack(values);
+    UpdatePlaybackDisplay(values);
     lv_obj_scroll_to_y(values->viewport, 0, LV_ANIM_ON);
 }
 
@@ -510,50 +431,35 @@ static void AllTracksHandler(lv_event_t *event)
     lv_obj_scroll_to_y(values->viewport, MUSIC_LIST_TOP - 18, LV_ANIM_ON);
 }
 
-static void SliderHandler(lv_event_t *event)
+static void VolumeSliderHandler(lv_event_t *event)
 {
-    MusicPageValues_t *values;
-    MusicTrack_t *track;
-    int32_t sliderValue;
+    lv_obj_t *slider;
+    int32_t volume;
 
-    values = lv_event_get_user_data(event);
-    track = &values->tracks[values->currentTrack];
-    sliderValue = lv_slider_get_value(values->slider);
-    if (track->durationSeconds > 0) {
-        values->elapsedDeciseconds =
-            (uint32_t)sliderValue * track->durationSeconds / 100;
-    }
-    UpdateTimeLabel(values);
+    slider = lv_event_get_target(event);
+    volume = lv_slider_get_value(slider);
+    PlayMusicSetVolume((uint8_t)volume);
 }
 
 static void AnimationTimerHandler(lv_timer_t *timer)
 {
     MusicPageValues_t *values;
-    MusicTrack_t *track;
-    uint32_t totalDeciseconds;
-    int32_t sliderValue;
+    PlayMusicState_t state;
+    uint32_t currentTrack;
 
     values = lv_timer_get_user_data(timer);
-    if (!values->playing) {
-        return;
+    state = PlayMusicGetState();
+    currentTrack = PlayMusicGetCurrentIndex();
+    if (currentTrack != values->currentTrack) {
+        UpdateTrackDisplay(values);
     }
-    values->spectrumPhase = (values->spectrumPhase + 9) % 360;
-    lv_obj_invalidate(values->spectrum);
-
-    track = &values->tracks[values->currentTrack];
-    if (track->durationSeconds == 0) {
-        return;
-    }
-    totalDeciseconds = track->durationSeconds * 10;
-    values->elapsedDeciseconds++;
-    if (values->elapsedDeciseconds >= totalDeciseconds) {
-        SelectAdjacentTrack(values, true);
-        return;
-    }
-    sliderValue = (int32_t)(values->elapsedDeciseconds * 1000 /
-                            totalDeciseconds);
-    lv_slider_set_value(values->slider, sliderValue, LV_ANIM_OFF);
+    UpdatePlaybackDisplay(values);
     UpdateTimeLabel(values);
+
+    if (state == PLAY_MUSIC_PLAYING) {
+        values->spectrumPhase = (values->spectrumPhase + 9) % 360;
+        lv_obj_invalidate(values->spectrum);
+    }
 }
 
 static void SpectrumDrawHandler(lv_event_t *event)
@@ -610,170 +516,29 @@ static void SpectrumDrawHandler(lv_event_t *event)
 
 static void UpdateTimeLabel(MusicPageValues_t *values)
 {
-    MusicTrack_t *track;
+    PlayMusicTrack_t track;
     uint32_t elapsedSeconds;
+    int32_t progress;
+    bool found;
 
-    track = &values->tracks[values->currentTrack];
-    elapsedSeconds = values->elapsedDeciseconds / 10;
-    if (track->durationSeconds > 0) {
+    elapsedSeconds = PlayMusicGetElapsedSeconds();
+    found = PlayMusicGetCurrentTrack(&track);
+    if (found && (track.durationSeconds > 0)) {
+        progress = (int32_t)(elapsedSeconds * 1000 / track.durationSeconds);
+        if (progress > 1000) {
+            progress = 1000;
+        }
+        lv_slider_set_value(values->progressSlider, progress, LV_ANIM_OFF);
         lv_label_set_text_fmt(values->timeLabel,
                               "%lu:%02lu / %lu:%02lu",
                               (unsigned long)(elapsedSeconds / 60),
                               (unsigned long)(elapsedSeconds % 60),
-                              (unsigned long)(track->durationSeconds / 60),
-                              (unsigned long)(track->durationSeconds % 60));
+                              (unsigned long)(track.durationSeconds / 60),
+                              (unsigned long)(track.durationSeconds % 60));
     } else {
+        lv_slider_set_value(values->progressSlider, 0, LV_ANIM_OFF);
         lv_label_set_text_fmt(values->timeLabel, "%lu:%02lu / --:--",
                               (unsigned long)(elapsedSeconds / 60),
                               (unsigned long)(elapsedSeconds % 60));
     }
 }
-
-#ifndef SIMULATOR
-static void ReadTrackMetadata(MusicTrack_t *track)
-{
-    FIL file;
-    FRESULT fileResult;
-    UINT readBytes;
-    uint8_t header[10];
-    uint8_t textData[128];
-    uint32_t tagSize;
-    uint32_t offset;
-    uint8_t version;
-    bool id3Header;
-
-    fileResult = f_open(&file, track->path, FA_READ);
-    if (fileResult != FR_OK) {
-        return;
-    }
-    fileResult = f_read(&file, header, sizeof(header), &readBytes);
-    id3Header = false;
-    if ((fileResult == FR_OK) && (readBytes == sizeof(header))) {
-        id3Header = memcmp(header, "ID3", 3) == 0;
-    }
-    if ((fileResult != FR_OK) || (readBytes != sizeof(header)) ||
-            !id3Header) {
-        f_close(&file);
-        return;
-    }
-
-    version = header[3];
-    tagSize = DecodeSyncSafe(&header[6]);
-    offset = 10;
-    while ((offset + 10 <= tagSize + 10) && (offset < 65536)) {
-        uint32_t frameSize;
-        char *destination;
-        size_t destinationLength;
-        bool titleFrame;
-        bool artistFrame;
-        bool albumFrame;
-
-        fileResult = f_lseek(&file, offset);
-        if (fileResult != FR_OK) {
-            break;
-        }
-        fileResult = f_read(&file, header, sizeof(header), &readBytes);
-        if ((fileResult != FR_OK) || (readBytes != sizeof(header)) ||
-                (header[0] == 0)) {
-            break;
-        }
-        if (version == 4) {
-            frameSize = DecodeSyncSafe(&header[4]);
-        } else {
-            frameSize = DecodeBigEndian(&header[4]);
-        }
-        if (frameSize == 0) {
-            break;
-        }
-        destination = NULL;
-        destinationLength = 0;
-        titleFrame = memcmp(header, "TIT2", 4) == 0;
-        artistFrame = memcmp(header, "TPE1", 4) == 0;
-        albumFrame = memcmp(header, "TALB", 4) == 0;
-        if (titleFrame) {
-            destination = track->title;
-            destinationLength = sizeof(track->title);
-        } else if (artistFrame) {
-            destination = track->artist;
-            destinationLength = sizeof(track->artist);
-        } else if (albumFrame) {
-            destination = track->album;
-            destinationLength = sizeof(track->album);
-        }
-        if (destination != NULL) {
-            uint32_t textLength;
-
-            textLength = frameSize;
-            if (textLength > sizeof(textData)) {
-                textLength = sizeof(textData);
-            }
-            fileResult = f_read(&file, textData, textLength, &readBytes);
-            if ((fileResult == FR_OK) && (readBytes == textLength)) {
-                DecodeId3Text(textData, textLength, destination,
-                              destinationLength);
-            }
-        }
-        offset += 10 + frameSize;
-    }
-    f_close(&file);
-}
-
-static uint32_t DecodeSyncSafe(const uint8_t *bytes)
-{
-    return ((uint32_t)(bytes[0] & 0x7f) << 21) |
-           ((uint32_t)(bytes[1] & 0x7f) << 14) |
-           ((uint32_t)(bytes[2] & 0x7f) << 7) |
-           (uint32_t)(bytes[3] & 0x7f);
-}
-
-static uint32_t DecodeBigEndian(const uint8_t *bytes)
-{
-    return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |
-           ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
-}
-
-static void DecodeId3Text(const uint8_t *data, uint32_t dataLength,
-                          char *text, size_t textLength)
-{
-    uint32_t sourceIndex;
-    size_t destinationIndex;
-    bool highByteFirst;
-
-    if ((dataLength < 2) || (textLength == 0)) {
-        return;
-    }
-    destinationIndex = 0;
-    if ((data[0] == 0) || (data[0] == 3)) {
-        sourceIndex = 1;
-        while ((sourceIndex < dataLength) &&
-                (destinationIndex + 1 < textLength) &&
-                (data[sourceIndex] != 0)) {
-            text[destinationIndex++] = (char)data[sourceIndex++];
-        }
-    } else {
-        sourceIndex = 1;
-        highByteFirst = data[0] == 2;
-        if ((dataLength >= 3) && (data[1] == 0xff) && (data[2] == 0xfe)) {
-            sourceIndex = 3;
-            highByteFirst = false;
-        } else if ((dataLength >= 3) && (data[1] == 0xfe) &&
-                   (data[2] == 0xff)) {
-            sourceIndex = 3;
-            highByteFirst = true;
-        }
-        while ((sourceIndex + 1 < dataLength) &&
-                (destinationIndex + 1 < textLength)) {
-            uint8_t character;
-
-            character = highByteFirst ? data[sourceIndex + 1] :
-                        data[sourceIndex];
-            if (character == 0) {
-                break;
-            }
-            text[destinationIndex++] = (char)character;
-            sourceIndex += 2;
-        }
-    }
-    text[destinationIndex] = '\0';
-}
-#endif

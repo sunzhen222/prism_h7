@@ -472,6 +472,10 @@ void BackgroundMp3Resume(void)
 {
 }
 
+void BackgroundMp3Stop(void)
+{
+}
+
 void AsyncExecute(BackgroundAsyncFunc_t function, const void *inputData,
                   uint32_t inputDataLength, uint32_t delay)
 {

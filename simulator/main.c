@@ -13,6 +13,7 @@
 #include "mqtt_chat.h"
 #include "page.h"
 #include "pages_declare.h"
+#include "play_music.h"
 #include "status_bar.h"
 
 static SDL_Thread *g_tickThread;
@@ -59,6 +60,7 @@ int main(int argc, char *argv[])
     DeviceSettingsInit();
     LoraChatInit();
     MqttChatInit();
+    PlayMusicInit();
     TestLoraChat();
     TestMqttChat();
 

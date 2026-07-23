@@ -15,6 +15,7 @@
 #include "main.h"
 #include "minimp3.h"
 #include "mqtt_chat.h"
+#include "play_music.h"
 #include "sd_card.h"
 #include "ui_msg.h"
 #include "user_assert.h"
@@ -162,11 +163,18 @@ void BackgroundMp3Resume(void)
     g_mp3PauseRequested = false;
 }
 
+void BackgroundMp3Stop(void)
+{
+    g_mp3StopRequested = true;
+    g_mp3PauseRequested = false;
+}
+
 static void BackgroundTask(void *argument)
 {
     Message_t message;
 
     (void)argument;
+    PlayMusicInit();
     SdCardAppInit();
     g_sdInserted = SdIsInserted();
     printf("device started\n");
@@ -321,6 +329,7 @@ static void PlayMp3(const char *path)
     bool dmaReady;
     bool waitOk;
     bool stopOk;
+    bool playbackCompleted = false;
 
     g_mp3StopRequested = false;
     g_mp3PauseRequested = false;
@@ -331,6 +340,8 @@ static void PlayMp3(const char *path)
                (unsigned int)fileResult);
         return;
     }
+
+    PlayMusicPlaybackStarted(path);
 
     memset(&g_mp3Decoder, 0, sizeof(g_mp3Decoder));
     mp3dec_init(&g_mp3Decoder);
@@ -369,6 +380,7 @@ static void PlayMp3(const char *path)
         if (!waitOk) {
             printf("mp3 i2s dma wait failed\n");
         }
+        playbackCompleted = waitOk && !g_mp3StopRequested;
         goto playback_end;
     }
 
@@ -402,6 +414,7 @@ static void PlayMp3(const char *path)
             if (!waitOk) {
                 printf("mp3 i2s dma drain failed\n");
             }
+            playbackCompleted = waitOk && !g_mp3StopRequested;
             break;
         }
 
@@ -425,6 +438,7 @@ playback_end:
         printf("mp3 close failed, error=%u\n", (unsigned int)fileResult);
     }
     printf("mp3 play stopped, path=%s\n", path);
+    PlayMusicPlaybackStopped(path, playbackCompleted);
 }
 
 static int FillMp3PcmHalf(Mp3Playback_t *playback,
@@ -607,6 +621,9 @@ static void ConsumeMp3Input(uint32_t *validBytes, uint32_t consumedBytes)
 static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount,
                               int channelCount)
 {
+    uint16_t outputSampleCount;
+    uint8_t volume;
+
     if (channelCount == 1) {
         for (int index = sampleCount - 1; index >= 0; index--) {
             mp3d_sample_t sample = pcmBuffer[index];
@@ -616,7 +633,18 @@ static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount,
         }
     }
 
-    return (uint16_t)(sampleCount * 2);
+    outputSampleCount = (uint16_t)(sampleCount * 2);
+    volume = PlayMusicGetVolume();
+    if (volume < 100) {
+        for (uint16_t index = 0; index < outputSampleCount; index++) {
+            int32_t scaledSample;
+
+            scaledSample = (int32_t)pcmBuffer[index] * volume / 100;
+            pcmBuffer[index] = (mp3d_sample_t)scaledSample;
+        }
+    }
+
+    return outputSampleCount;
 }
 
 static bool WaitMp3Dma(Mp3Profile_t *profile)

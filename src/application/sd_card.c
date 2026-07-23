@@ -4,9 +4,10 @@
 #include <stdio.h>
 
 #include "drv_sd.h"
+#include "play_music.h"
 #include "user_fs.h"
 
-static void SdCardMount(void);
+static bool SdCardMount(void);
 
 void SdCardAppInit(void)
 {
@@ -31,6 +32,7 @@ void SdCardAppRemoved(void)
 {
     bool mounted;
 
+    PlayMusicClearTracks();
     mounted = FsSdIsMounted();
     if (mounted) {
         FsSdUnmount();
@@ -39,14 +41,19 @@ void SdCardAppRemoved(void)
     printf("sd card removed\n");
 }
 
-static void SdCardMount(void)
+static bool SdCardMount(void)
 {
     bool initialized;
+    bool mounted;
 
     initialized = SdCardInitialize();
     if (!initialized) {
         printf("sd card init failed\n");
-        return;
+        return false;
     }
-    FsSdMount();
+    mounted = FsSdMount();
+    if (mounted) {
+        PlayMusicRefreshTracks();
+    }
+    return mounted;
 }

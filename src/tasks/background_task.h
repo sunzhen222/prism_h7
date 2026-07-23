@@ -12,5 +12,6 @@ bool InBackgroundTask(void);
 bool SendBackgroundMp3Play(const char *path);
 void BackgroundMp3Pause(void);
 void BackgroundMp3Resume(void);
+void BackgroundMp3Stop(void);
 
 #endif
