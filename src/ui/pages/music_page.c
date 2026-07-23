@@ -12,10 +12,10 @@
 #include "user_utils.h"
 
 #define MUSIC_SPECTRUM_BAR_COUNT 40
-#define MUSIC_LIST_TOP           470
+#define MUSIC_LIST_TOP           435
 #define MUSIC_LIST_ROW_HEIGHT    54
-#define MUSIC_COVER_WIDTH        144
-#define MUSIC_COVER_HEIGHT       144
+#define MUSIC_COVER_WIDTH        124
+#define MUSIC_COVER_HEIGHT       124
 #define MUSIC_COVER_DATA_BYTES   (MUSIC_COVER_WIDTH * MUSIC_COVER_HEIGHT * 3)
 
 #ifdef SIMULATOR
@@ -155,8 +155,8 @@ static void CreatePlayer(MusicPageValues_t *values)
 
     values->spectrum = lv_obj_create(values->content);
     lv_obj_remove_style_all(values->spectrum);
-    lv_obj_set_size(values->spectrum, 220, 220);
-    lv_obj_align(values->spectrum, LV_ALIGN_TOP_MID, 0, 49);
+    lv_obj_set_size(values->spectrum, 190, 190);
+    lv_obj_align(values->spectrum, LV_ALIGN_TOP_MID, 0, 76);
     lv_obj_remove_flag(values->spectrum, LV_OBJ_FLAG_SCROLLABLE |
                        LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(values->spectrum, SpectrumDrawHandler,
@@ -207,13 +207,17 @@ static void CreatePlayer(MusicPageValues_t *values)
     lv_obj_align(values->timeLabel, LV_ALIGN_TOP_MID, 0, 352);
 
     volumeLabel = lv_label_create(values->content);
+    lv_label_set_text(volumeLabel, LV_SYMBOL_VOLUME_MID);
+    lv_obj_set_style_text_color(volumeLabel, lv_color_hex(0x8a86b8), 0);
+    lv_obj_align(volumeLabel, LV_ALIGN_TOP_LEFT, 27, 56);
+    volumeLabel = lv_label_create(values->content);
     lv_label_set_text(volumeLabel, LV_SYMBOL_VOLUME_MAX);
     lv_obj_set_style_text_color(volumeLabel, lv_color_hex(0x8a86b8), 0);
-    lv_obj_align(volumeLabel, LV_ALIGN_TOP_LEFT, 27, 383);
+    lv_obj_align(volumeLabel, LV_ALIGN_TOP_RIGHT, -27, 56);
 
     volumeSlider = lv_slider_create(values->content);
     lv_obj_set_size(volumeSlider, 220, 5);
-    lv_obj_align(volumeSlider, LV_ALIGN_TOP_RIGHT, -28, 391);
+    lv_obj_align(volumeSlider, LV_ALIGN_TOP_MID, 0, 62);
     lv_slider_set_range(volumeSlider, 0, 100);
     lv_slider_set_value(volumeSlider, PlayMusicGetVolume(), LV_ANIM_OFF);
     lv_obj_set_style_bg_color(volumeSlider, lv_color_hex(0x34304e),
@@ -226,7 +230,7 @@ static void CreatePlayer(MusicPageValues_t *values)
     handle = lv_obj_create(values->content);
     lv_obj_remove_style_all(handle);
     lv_obj_set_size(handle, 160, 52);
-    lv_obj_align(handle, LV_ALIGN_TOP_MID, 0, 414);
+    lv_obj_align(handle, LV_ALIGN_TOP_MID, 0, 377);
     lv_obj_add_flag(handle, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(handle, AllTracksHandler, LV_EVENT_CLICKED, values);
 
@@ -492,7 +496,7 @@ static void SpectrumDrawHandler(lv_event_t *event)
         wave = lv_trigo_sin((int16_t)(angle * 3 + values->spectrumPhase));
         wave = (wave + LV_TRIGO_SIN_MAX) * 12 /
                (LV_TRIGO_SIN_MAX * 2);
-        innerRadius = 91;
+        innerRadius = 76;
         outerRadius = innerRadius + 5 + wave;
         line.p1.x = center.x +
                     (lv_trigo_cos((int16_t)angle) * innerRadius >>
