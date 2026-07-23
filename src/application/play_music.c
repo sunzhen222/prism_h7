@@ -20,6 +20,10 @@
                                    PLAY_MUSIC_ALBUM_LENGTH)
 #define PLAY_MUSIC_DEFAULT_VOLUME 70
 #define MP3_HEADER_SEARCH_SIZE     4096
+#define MP3_HEADER_SEARCH_LIMIT    (64 * 1024)
+#define MP3_HEADER_SEARCH_STEP     (MP3_HEADER_SEARCH_SIZE / 2)
+#define MP3_CBR_SAMPLE_COUNT       5
+#define ID3V1_TAG_SIZE             128
 
 typedef struct {
     uint32_t bitrateKbps;
@@ -57,6 +61,17 @@ static void SetTrackFallback(PlayMusicNode_t *node);
 static void ReadTrackMetadata(PlayMusicNode_t *node);
 static void ReadTrackDuration(FIL *file, FSIZE_t audioOffset,
                               PlayMusicNode_t *node);
+static bool FindMp3FrameHeader(const uint8_t *data, uint32_t dataLength,
+                               uint32_t *frameOffset,
+                               Mp3FrameHeader_t *header);
+static uint32_t GetMp3AudioSize(FIL *file, FSIZE_t audioOffset);
+static bool IsMp3LikelyCbr(FIL *file, FSIZE_t audioOffset,
+                           uint32_t audioSize,
+                           const Mp3FrameHeader_t *referenceHeader,
+                           uint8_t *data, uint32_t dataCapacity);
+static bool ReadMp3SampleBitrate(FIL *file, FSIZE_t sampleOffset,
+                                 const Mp3FrameHeader_t *referenceHeader,
+                                 uint8_t *data, uint32_t dataCapacity);
 static bool ParseMp3FrameHeader(const uint8_t *data,
                                 Mp3FrameHeader_t *header);
 static uint32_t ReadMp3VbrFrameCount(const uint8_t *data,
@@ -693,49 +708,45 @@ static void ReadTrackDuration(FIL *file, FSIZE_t audioOffset,
     Mp3FrameHeader_t header;
     FRESULT fileResult;
     UINT readBytes;
+    FSIZE_t searchOffset;
     uint32_t frameOffset;
     uint32_t frameCount;
+    uint32_t searchedBytes;
     uint64_t durationNumerator;
+    uint64_t bitrateBitsPerSecond;
+    bool cbrFile;
     bool headerFound;
-    bool nextHeaderFound;
-
-    fileResult = f_lseek(file, audioOffset);
-    if (fileResult != FR_OK) {
-        return;
-    }
-    fileResult = f_read(file, data, sizeof(data), &readBytes);
-    if ((fileResult != FR_OK) || (readBytes < 4)) {
-        return;
-    }
 
     headerFound = false;
-    frameOffset = 0;
-    while (frameOffset + 4 <= readBytes) {
-        headerFound = ParseMp3FrameHeader(&data[frameOffset], &header);
-        if (headerFound &&
-                (frameOffset + header.frameSize + 4 <= readBytes)) {
-            Mp3FrameHeader_t nextHeader;
-
-            nextHeaderFound = ParseMp3FrameHeader(
-                                  &data[frameOffset + header.frameSize],
-                                  &nextHeader);
-            headerFound = nextHeaderFound &&
-                          (nextHeader.version == header.version) &&
-                          (nextHeader.layer == header.layer) &&
-                          (nextHeader.sampleRate == header.sampleRate);
+    searchedBytes = 0;
+    searchOffset = audioOffset;
+    while (searchedBytes < MP3_HEADER_SEARCH_LIMIT) {
+        fileResult = f_lseek(file, searchOffset);
+        if (fileResult != FR_OK) {
+            return;
         }
+        fileResult = f_read(file, data, sizeof(data), &readBytes);
+        if ((fileResult != FR_OK) || (readBytes < 4)) {
+            return;
+        }
+        headerFound = FindMp3FrameHeader(data, readBytes, &frameOffset,
+                                         &header);
         if (headerFound) {
             break;
         }
-        frameOffset++;
+        if (readBytes < sizeof(data)) {
+            return;
+        }
+        searchOffset += MP3_HEADER_SEARCH_STEP;
+        searchedBytes += MP3_HEADER_SEARCH_STEP;
     }
     if (!headerFound) {
         return;
     }
 
-    audioOffset += frameOffset;
+    audioOffset = searchOffset + frameOffset;
     node->audioOffset = (uint32_t)audioOffset;
-    node->audioSize = (uint32_t)(f_size(file) - audioOffset);
+    node->audioSize = GetMp3AudioSize(file, audioOffset);
 
     frameCount = ReadMp3VbrFrameCount(data, readBytes, frameOffset, &header);
     if (frameCount > 0) {
@@ -745,8 +756,151 @@ static void ReadTrackDuration(FIL *file, FSIZE_t audioOffset,
         return;
     }
 
+    cbrFile = IsMp3LikelyCbr(file, audioOffset, node->audioSize, &header,
+                             data, sizeof(data));
+    if (cbrFile) {
+        bitrateBitsPerSecond = (uint64_t)header.bitrateKbps * 1000;
+        durationNumerator = (uint64_t)node->audioSize * 8;
+        node->durationSeconds = (uint32_t)(durationNumerator /
+                                           bitrateBitsPerSecond);
+        return;
+    }
+
     node->durationSeconds = ScanMp3Duration(file, audioOffset, data,
                                             sizeof(data));
+}
+
+static bool FindMp3FrameHeader(const uint8_t *data, uint32_t dataLength,
+                               uint32_t *frameOffset,
+                               Mp3FrameHeader_t *header)
+{
+    Mp3FrameHeader_t nextHeader;
+    uint32_t offset;
+    bool headerFound;
+    bool nextHeaderFound;
+
+    offset = 0;
+    while (offset + 4 <= dataLength) {
+        headerFound = ParseMp3FrameHeader(&data[offset], header);
+        if (headerFound &&
+                (offset + header->frameSize + 4 <= dataLength)) {
+            nextHeaderFound = ParseMp3FrameHeader(
+                                  &data[offset + header->frameSize],
+                                  &nextHeader);
+            headerFound = nextHeaderFound &&
+                          (nextHeader.version == header->version) &&
+                          (nextHeader.layer == header->layer) &&
+                          (nextHeader.sampleRate == header->sampleRate);
+            if (headerFound) {
+                *frameOffset = offset;
+                return true;
+            }
+        }
+        offset++;
+    }
+    return false;
+}
+
+static uint32_t GetMp3AudioSize(FIL *file, FSIZE_t audioOffset)
+{
+    uint8_t tagHeader[3] = {0};
+    FSIZE_t fileSize;
+    FRESULT fileResult;
+    UINT readBytes;
+    uint32_t audioSize;
+    int tagCompare;
+    bool id3v1Tag;
+
+    fileSize = f_size(file);
+    if (audioOffset >= fileSize) {
+        return 0;
+    }
+    audioSize = (uint32_t)(fileSize - audioOffset);
+    if (audioSize < ID3V1_TAG_SIZE) {
+        return audioSize;
+    }
+
+    fileResult = f_lseek(file, fileSize - ID3V1_TAG_SIZE);
+    if (fileResult != FR_OK) {
+        return audioSize;
+    }
+    fileResult = f_read(file, tagHeader, sizeof(tagHeader), &readBytes);
+    tagCompare = memcmp(tagHeader, "TAG", sizeof(tagHeader));
+    id3v1Tag = (fileResult == FR_OK) &&
+               (readBytes == sizeof(tagHeader)) &&
+               (tagCompare == 0);
+    if (id3v1Tag) {
+        audioSize -= ID3V1_TAG_SIZE;
+    }
+    return audioSize;
+}
+
+static bool IsMp3LikelyCbr(FIL *file, FSIZE_t audioOffset,
+                           uint32_t audioSize,
+                           const Mp3FrameHeader_t *referenceHeader,
+                           uint8_t *data, uint32_t dataCapacity)
+{
+    FSIZE_t lastSampleOffset;
+    FSIZE_t sampleOffset;
+    uint64_t sampleDistance;
+    uint32_t sampleIndex;
+    bool bitrateMatched;
+
+    if (audioSize <= MP3_HEADER_SEARCH_SIZE) {
+        return false;
+    }
+    lastSampleOffset = audioOffset + audioSize - MP3_HEADER_SEARCH_SIZE;
+    for (sampleIndex = 0; sampleIndex < MP3_CBR_SAMPLE_COUNT;
+            sampleIndex++) {
+        sampleDistance =
+            ((uint64_t)(lastSampleOffset - audioOffset) * sampleIndex) /
+            (MP3_CBR_SAMPLE_COUNT - 1);
+        sampleOffset = audioOffset + (FSIZE_t)sampleDistance;
+        bitrateMatched = ReadMp3SampleBitrate(file, sampleOffset,
+                                              referenceHeader, data,
+                                              dataCapacity);
+        if (!bitrateMatched) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool ReadMp3SampleBitrate(FIL *file, FSIZE_t sampleOffset,
+                                 const Mp3FrameHeader_t *referenceHeader,
+                                 uint8_t *data, uint32_t dataCapacity)
+{
+    Mp3FrameHeader_t header;
+    Mp3FrameHeader_t nextHeader;
+    FRESULT fileResult;
+    UINT readBytes;
+    uint32_t frameOffset;
+    bool headerFound;
+    bool nextHeaderFound;
+
+    fileResult = f_lseek(file, sampleOffset);
+    if (fileResult != FR_OK) {
+        return false;
+    }
+    fileResult = f_read(file, data, dataCapacity, &readBytes);
+    if ((fileResult != FR_OK) || (readBytes < 4)) {
+        return false;
+    }
+
+    headerFound = FindMp3FrameHeader(data, readBytes, &frameOffset, &header);
+    if (!headerFound) {
+        return false;
+    }
+    nextHeaderFound = ParseMp3FrameHeader(
+                          &data[frameOffset + header.frameSize], &nextHeader);
+    if (!nextHeaderFound) {
+        return false;
+    }
+    return (header.version == referenceHeader->version) &&
+           (header.layer == referenceHeader->layer) &&
+           (header.sampleRate == referenceHeader->sampleRate) &&
+           (header.bitrateKbps == referenceHeader->bitrateKbps) &&
+           (nextHeader.bitrateKbps == referenceHeader->bitrateKbps);
 }
 
 static bool ParseMp3FrameHeader(const uint8_t *data,
