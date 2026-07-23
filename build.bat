@@ -85,7 +85,7 @@ if errorlevel 1 (
 )
 if exist prism_h7.bin (
     copy /Y /B "%SCRIPT_DIR%\tools\ota_file_maker\key.json" "key.json"
-    "%SCRIPT_DIR%\tools\ota_file_maker\OTA_File_Maker_Console.exe" mcu prism_h7.bin update.bin aes
+    "%SCRIPT_DIR%\tools\ota_file_maker\OTA_File_Maker_Console.exe" mcu prism_h7.bin update.bin 0x08020000 aes
     if "%build_copy%"=="true" (
         set target_drive=
         for /f "usebackq delims=" %%d in (`powershell -NoProfile -Command "$min=%target_min_bytes%;$max=%target_max_bytes%;Get-CimInstance Win32_LogicalDisk | Where-Object { $_.DriveType -in 2,3 -and $_.Size -ge $min -and $_.Size -le $max } | Select-Object -ExpandProperty DeviceID -First 1"`) do set target_drive=%%d
