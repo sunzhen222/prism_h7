@@ -31,7 +31,6 @@ typedef enum {
     BACKGROUND_MSG_AT_COMMAND,
     BACKGROUND_MSG_LOCK_SCREEN,
     BACKGROUND_MSG_UNLOCK_SCREEN,
-    BACKGROUND_MSG_PLAY_MP3,
 } BackgroundMessageId_t;
 
 typedef enum {

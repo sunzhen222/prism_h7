@@ -3,9 +3,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "background_task.h"
 #include "cmsis_os2.h"
 #include "ff.h"
+#include "music_task.h"
 #include "user_assert.h"
 #include "user_fs.h"
 #include "user_memory.h"
@@ -146,7 +146,10 @@ bool PlayMusicRefreshTracks(void)
 
 void PlayMusicClearTracks(void)
 {
-    PlayMusicStop();
+    LockMusic();
+    g_musicState = PLAY_MUSIC_STOPPED;
+    UnlockMusic();
+    MusicTaskStopAndWait(osWaitForever);
     LockMusic();
     FreeTrackList();
     g_currentTrack = 0;
@@ -216,7 +219,7 @@ bool PlayMusicPlay(uint32_t index)
     g_currentTrack = index;
     UnlockMusic();
 
-    sent = SendBackgroundMp3Play(path);
+    sent = MusicTaskPlay(path);
     return sent;
 }
 
@@ -271,7 +274,7 @@ void PlayMusicPause(void)
     if (g_musicState == PLAY_MUSIC_PLAYING) {
         g_musicState = PLAY_MUSIC_PAUSED;
         g_pausedTick = tick;
-        BackgroundMp3Pause();
+        MusicTaskPause();
     }
     UnlockMusic();
 }
@@ -285,17 +288,17 @@ void PlayMusicResume(void)
     if (g_musicState == PLAY_MUSIC_PAUSED) {
         g_musicState = PLAY_MUSIC_PLAYING;
         g_pausedDuration += tick - g_pausedTick;
-        BackgroundMp3Resume();
+        MusicTaskResume();
     }
     UnlockMusic();
 }
 
 void PlayMusicStop(void)
 {
-    BackgroundMp3Stop();
     LockMusic();
     g_musicState = PLAY_MUSIC_STOPPED;
     UnlockMusic();
+    MusicTaskStop();
 }
 
 PlayMusicState_t PlayMusicGetState(void)
@@ -360,8 +363,10 @@ void PlayMusicPlaybackStopped(const char *path, bool completed)
 
     (void)path;
     LockMusic();
+    playNext = completed &&
+               (g_musicState == PLAY_MUSIC_PLAYING) &&
+               (g_trackCount > 0);
     g_musicState = PLAY_MUSIC_STOPPED;
-    playNext = completed && (g_trackCount > 0);
     UnlockMusic();
 
     if (playNext) {

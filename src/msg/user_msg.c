@@ -32,7 +32,6 @@ void UserMsgInit(void)
     ASSERT(SubMessageID(BACKGROUND_MSG_AT_COMMAND, g_backgroundQueue) == MSG_SUCCESS);
     ASSERT(SubMessageID(BACKGROUND_MSG_LOCK_SCREEN, g_backgroundQueue) == MSG_SUCCESS);
     ASSERT(SubMessageID(BACKGROUND_MSG_UNLOCK_SCREEN, g_backgroundQueue) == MSG_SUCCESS);
-    ASSERT(SubMessageID(BACKGROUND_MSG_PLAY_MP3, g_backgroundQueue) == MSG_SUCCESS);
 
     g_wirelessQueue = osMessageQueueNew(10, sizeof(Message_t), NULL);
     ASSERT(g_wirelessQueue != NULL);
