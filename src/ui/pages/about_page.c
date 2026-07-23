@@ -163,7 +163,7 @@ static void StartFlashSha256(FlashImage_t image)
         return;
     }
     values->calculating = true;
-    values->loadingSpinner = CreateLoadingSpinner(GetPageBackground(), 0);
+    values->loadingSpinner = CreateLoadingSpinner(GetPageBackground(), 0, "");
     AsyncExecute(CalculateFlashSha256, &image, sizeof(image), 0);
 }
 

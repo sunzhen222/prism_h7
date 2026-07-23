@@ -4,6 +4,7 @@
 
 #include "cmsis_os2.h"
 #include "main.h"
+#include "user_assert.h"
 
 #define SD_TRANSFER_TIMEOUT_MS 5000U
 #define SD_CLOCK_DIV           2
@@ -12,6 +13,7 @@
 
 static SD_HandleTypeDef g_sdHandle;
 static HAL_SD_CardInfoTypeDef g_sdCardInfo;
+static osMutexId_t g_sdMutex;
 static bool g_sdReady;
 
 static void SdGpioInit(void);
@@ -20,6 +22,8 @@ static void SdPrintCardInfo(void);
 void SdInit(void)
 {
     SdGpioInit();
+    g_sdMutex = osMutexNew(NULL);
+    ASSERT(g_sdMutex != NULL);
 }
 
 bool SdIsInserted(void)
@@ -76,8 +80,9 @@ void SdCardDeinit(void)
 bool SdReadBlocks(uint8_t *data, uint32_t block, uint32_t count)
 {
     HAL_StatusTypeDef status;
-    int32_t kernelLockState;
-    int32_t kernelRestoreState;
+    osStatus_t lockStatus;
+    osStatus_t unlockStatus;
+    bool syncOk;
 
     if ((data == NULL) || (count == 0U) || !SdIsReady() ||
             (block >= g_sdCardInfo.LogBlockNbr) ||
@@ -85,35 +90,35 @@ bool SdReadBlocks(uint8_t *data, uint32_t block, uint32_t count)
         return false;
     }
 
-    kernelLockState = osKernelLock();
-    if (kernelLockState < 0) {
-        printf("sd read failed: kernel lock error=%ld\n",
-               (long)kernelLockState);
+    lockStatus = osMutexAcquire(g_sdMutex, osWaitForever);
+    if (lockStatus != osOK) {
+        printf("sd read failed: mutex lock error=%d\n", (int)lockStatus);
         return false;
     }
 
-    status = HAL_SD_ReadBlocks(&g_sdHandle, data, block, count,
-                               SD_TRANSFER_TIMEOUT_MS);
-    kernelRestoreState = osKernelRestoreLock(kernelLockState);
-    if (kernelRestoreState < 0) {
-        printf("sd read failed: kernel restore error=%ld\n",
-               (long)kernelRestoreState);
+    status = HAL_SD_ReadBlocks(&g_sdHandle, data, block, count, SD_TRANSFER_TIMEOUT_MS);
+    syncOk = false;
+    if (status == HAL_OK) {
+        syncOk = SdSync(SD_TRANSFER_TIMEOUT_MS);
+    }
+    unlockStatus = osMutexRelease(g_sdMutex);
+    if (unlockStatus != osOK) {
+        printf("sd read failed: mutex unlock error=%d\n", (int)unlockStatus);
         return false;
     }
     if (status != HAL_OK) {
-        printf("sd read failed, status=%u, error=0x%08lx, state=%u\n",
-               (unsigned int)status, (unsigned long)g_sdHandle.ErrorCode,
-               (unsigned int)g_sdHandle.State);
+        printf("sd read failed, status=%u, error=0x%08lx, state=%u\n", (unsigned int)status, (unsigned long)g_sdHandle.ErrorCode, (unsigned int)g_sdHandle.State);
         return false;
     }
-    return SdSync(SD_TRANSFER_TIMEOUT_MS);
+    return syncOk;
 }
 
 bool SdWriteBlocks(const uint8_t *data, uint32_t block, uint32_t count)
 {
     HAL_StatusTypeDef status;
-    int32_t kernelLockState;
-    int32_t kernelRestoreState;
+    osStatus_t lockStatus;
+    osStatus_t unlockStatus;
+    bool syncOk;
 
     if ((data == NULL) || (count == 0U) || !SdIsReady() ||
             (block >= g_sdCardInfo.LogBlockNbr) ||
@@ -121,28 +126,27 @@ bool SdWriteBlocks(const uint8_t *data, uint32_t block, uint32_t count)
         return false;
     }
 
-    kernelLockState = osKernelLock();
-    if (kernelLockState < 0) {
-        printf("sd write failed: kernel lock error=%ld\n",
-               (long)kernelLockState);
+    lockStatus = osMutexAcquire(g_sdMutex, osWaitForever);
+    if (lockStatus != osOK) {
+        printf("sd write failed: mutex lock error=%d\n", (int)lockStatus);
         return false;
     }
 
-    status = HAL_SD_WriteBlocks(&g_sdHandle, data, block, count,
-                                SD_TRANSFER_TIMEOUT_MS);
-    kernelRestoreState = osKernelRestoreLock(kernelLockState);
-    if (kernelRestoreState < 0) {
-        printf("sd write failed: kernel restore error=%ld\n",
-               (long)kernelRestoreState);
+    status = HAL_SD_WriteBlocks(&g_sdHandle, data, block, count, SD_TRANSFER_TIMEOUT_MS);
+    syncOk = false;
+    if (status == HAL_OK) {
+        syncOk = SdSync(SD_TRANSFER_TIMEOUT_MS);
+    }
+    unlockStatus = osMutexRelease(g_sdMutex);
+    if (unlockStatus != osOK) {
+        printf("sd write failed: mutex unlock error=%d\n", (int)unlockStatus);
         return false;
     }
     if (status != HAL_OK) {
-        printf("sd write failed, status=%u, error=0x%08lx, state=%u\n",
-               (unsigned int)status, (unsigned long)g_sdHandle.ErrorCode,
-               (unsigned int)g_sdHandle.State);
+        printf("sd write failed, status=%u, error=0x%08lx, state=%u\n", (unsigned int)status, (unsigned long)g_sdHandle.ErrorCode, (unsigned int)g_sdHandle.State);
         return false;
     }
-    return SdSync(SD_TRANSFER_TIMEOUT_MS);
+    return syncOk;
 }
 
 bool SdSync(uint32_t timeoutMs)

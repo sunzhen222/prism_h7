@@ -352,7 +352,7 @@ static void WifiPasswordInputHandler(const char *password)
     }
 
     values->connecting = true;
-    values->loadingSpinner = CreateLoadingSpinner(GetPageBackground(), 1000000);
+    values->loadingSpinner = CreateLoadingSpinner(GetPageBackground(), 1000000, "");
     AsyncExecute(AsyncWifiConnect, &request, sizeof(request), 0);
 }
 
@@ -422,7 +422,7 @@ static void DisconnectConfirmOkHandler(lv_event_t *e)
     }
 
     values->connecting = true;
-    values->loadingSpinner = CreateLoadingSpinner(GetPageBackground(), 1000000);
+    values->loadingSpinner = CreateLoadingSpinner(GetPageBackground(), 1000000, "");
     AsyncExecute(AsyncWifiDisconnect, NULL, 0, 0);
 }
 

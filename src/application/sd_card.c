@@ -5,7 +5,10 @@
 
 #include "drv_sd.h"
 #include "play_music.h"
+#include "ui_msg.h"
 #include "user_fs.h"
+
+#define SD_MUSIC_SCAN_TEXT "Scanning music..."
 
 static bool SdCardMount(void);
 
@@ -53,7 +56,9 @@ static bool SdCardMount(void)
     }
     mounted = FsSdMount();
     if (mounted) {
+        SendUiMsg(UI_MSG_CODE_LOADING_SHOW, SD_MUSIC_SCAN_TEXT, sizeof(SD_MUSIC_SCAN_TEXT));
         PlayMusicRefreshTracks();
+        SendUiMsg(UI_MSG_CODE_LOADING_HIDE, NULL, 0);
     }
     return mounted;
 }

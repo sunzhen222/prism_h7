@@ -1,5 +1,6 @@
 
 #include "loading_spinner.h"
+#include "ui_font.h"
 #include "user_memory.h"
 
 #define SPINNER_ARC_WIDTH           8
@@ -21,12 +22,14 @@ static void SpinnerTimeoutCb(lv_timer_t *timer);
 static void SpinnerDeleteEventCb(lv_event_t *e);
 
 
-lv_obj_t *CreateLoadingSpinner(lv_obj_t *parent, uint32_t timeout)
+lv_obj_t *CreateLoadingSpinner(lv_obj_t *parent, uint32_t timeout, const char *text)
 {
     lv_obj_t *bg;
+    lv_obj_t *messageLabel;
     lv_obj_t *progressArc;
     LoadingSpinnerValue_t *values;
     int32_t spinnerSize;
+    bool hasText;
 
     values = SRAM_MALLOC(sizeof(LoadingSpinnerValue_t));
     values->angle = 0;
@@ -42,11 +45,19 @@ lv_obj_t *CreateLoadingSpinner(lv_obj_t *parent, uint32_t timeout)
     lv_obj_set_style_pad_all(bg, 0, 0);
     lv_obj_remove_flag(bg, LV_OBJ_FLAG_SCROLLABLE);
 
+    if (text == NULL) {
+        text = "";
+    }
+    hasText = text[0] != '\0';
     spinnerSize = 48;
 
     progressArc = lv_arc_create(bg);
     lv_obj_set_size(progressArc, spinnerSize, spinnerSize);
-    lv_obj_center(progressArc);
+    if (hasText) {
+        lv_obj_align(progressArc, LV_ALIGN_CENTER, 0, -20);
+    } else {
+        lv_obj_center(progressArc);
+    }
     lv_obj_remove_style(progressArc, NULL, LV_PART_KNOB);
     lv_obj_remove_flag(progressArc, LV_OBJ_FLAG_CLICKABLE);
     lv_arc_set_rotation(progressArc, values->angle);
@@ -58,6 +69,15 @@ lv_obj_t *CreateLoadingSpinner(lv_obj_t *parent, uint32_t timeout)
     lv_obj_set_style_arc_color(progressArc, lv_color_hex(0x009EFF), LV_PART_INDICATOR);
     lv_obj_set_style_arc_width(progressArc, SPINNER_ARC_WIDTH, LV_PART_INDICATOR);
     lv_obj_set_style_arc_opa(progressArc, LV_OPA_COVER, LV_PART_INDICATOR);
+
+    messageLabel = lv_label_create(bg);
+    lv_obj_set_width(messageLabel, lv_pct(90));
+    lv_label_set_long_mode(messageLabel, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(messageLabel, text);
+    lv_obj_set_style_text_align(messageLabel, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(messageLabel, lv_color_white(), 0);
+    lv_obj_set_style_text_font(messageLabel, UiFontGetDefault(), 0);
+    lv_obj_align(messageLabel, LV_ALIGN_CENTER, 0, 28);
 
     values->root = bg;
     values->progressArc = progressArc;

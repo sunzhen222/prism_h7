@@ -73,9 +73,9 @@ void Startup(void)
     CreateCmdTask();
     UartStart();
     CreateMusicTask();
+    CreateUiTask();
     CreateBackgroundTask();
     CreateWirelessTask();
     CreateTouchTask();
-    CreateUiTask();
     CreateUsbTask();
 }

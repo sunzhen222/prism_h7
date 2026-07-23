@@ -87,7 +87,7 @@ void CreateMusicTask(void)
         .cb_size = sizeof(g_musicTaskControlBlock),
         .stack_mem = g_musicTaskStack,
         .stack_size = sizeof(g_musicTaskStack),
-        .priority = osPriorityHigh1,
+        .priority = osPriorityAboveNormal,
     };
 
     PlayMusicInit();

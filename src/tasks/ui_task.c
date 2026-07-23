@@ -6,22 +6,23 @@
 #include "lv_port_disp.h"
 #include "lv_port_indev.h"
 #include "lv_theme_pocket.h"
+#include "loading_spinner.h"
+#include "main.h"
 #include "page.h"
 #include "pages_declare.h"
 #include "status_bar.h"
 #include "ui_font.h"
+#include "ui_msg_code.h"
 #include "user_assert.h"
 #include "user_memory.h"
 #include "user_msg.h"
 #include "camera.h"
 
-#define LVGL_TICK_PERIOD_MS 5
-
 static void UiTask(void *argument);
-static void LvglTickTimer(void *argument);
+static bool HandleLoadingSpinnerMsg(uint32_t code, void *data, uint32_t dataLen);
 
 static osThreadId_t g_uiTaskId;
-static osTimerId_t g_lvglTickTimerId;
+static lv_obj_t *g_loadingSpinner;
 
 void CreateUiTask(void)
 {
@@ -33,10 +34,6 @@ void CreateUiTask(void)
 
     g_uiTaskId = osThreadNew(UiTask, NULL, &uiTaskAttributes);
     ASSERT(g_uiTaskId != NULL);
-
-    g_lvglTickTimerId = osTimerNew(LvglTickTimer, osTimerPeriodic, NULL, NULL);
-    ASSERT(g_lvglTickTimerId != NULL);
-    ASSERT(osTimerStart(g_lvglTickTimerId, LVGL_TICK_PERIOD_MS) == osOK);
 }
 
 static void UiTask(void *argument)
@@ -45,10 +42,12 @@ static void UiTask(void *argument)
     lv_display_t *display;
     lv_theme_t *theme;
     uint32_t startTick = 0;
+    bool loadingSpinnerMsg;
 
     (void)argument;
     CameraInit();
     lv_init();
+    lv_tick_set_cb(HAL_GetTick);
     UiFontInit();
     LvPortDispInit();
     LvPortIndevInit();
@@ -64,10 +63,11 @@ static void UiTask(void *argument)
         if (osMessageQueueGet(g_uiQueue, &message, NULL, 10) == osOK) {
             switch (message.id) {
             case UI_MSG_USER_EVENT:
-                HandleCurrentPageMsg(message.value, message.buffer,
-                                     message.length);
-                HandleStatusBarMsg(message.value, message.buffer,
-                                   message.length);
+                loadingSpinnerMsg = HandleLoadingSpinnerMsg(message.value, message.buffer, message.length);
+                if (!loadingSpinnerMsg) {
+                    HandleCurrentPageMsg(message.value, message.buffer, message.length);
+                    HandleStatusBarMsg(message.value, message.buffer, message.length);
+                }
                 break;
 
             case UI_MSG_HOME:
@@ -114,8 +114,33 @@ static void UiTask(void *argument)
     }
 }
 
-static void LvglTickTimer(void *argument)
+static bool HandleLoadingSpinnerMsg(uint32_t code, void *data, uint32_t dataLen)
 {
-    (void)argument;
-    lv_tick_inc(LVGL_TICK_PERIOD_MS);
+    const char *text;
+    bool validText;
+
+    if (code == UI_MSG_CODE_LOADING_SHOW) {
+        if (g_loadingSpinner != NULL) {
+            DeleteLoadingSpinner(g_loadingSpinner);
+            g_loadingSpinner = NULL;
+        }
+        validText = (data != NULL) && (dataLen > 0) &&
+                    (((const char *)data)[dataLen - 1] == '\0');
+        if (validText) {
+            text = data;
+        } else {
+            text = "";
+        }
+        g_loadingSpinner = CreateLoadingSpinner(lv_screen_active(), 0, text);
+        return true;
+    }
+
+    if (code == UI_MSG_CODE_LOADING_HIDE) {
+        if (g_loadingSpinner != NULL) {
+            DeleteLoadingSpinner(g_loadingSpinner);
+            g_loadingSpinner = NULL;
+        }
+        return true;
+    }
+    return false;
 }

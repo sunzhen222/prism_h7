@@ -479,7 +479,7 @@ static void ConnectBtnEventHandler(lv_event_t *e)
 
     values->mqttOperating = true;
     UpdateConnectButtonState(values);
-    values->loadingSpinner = CreateLoadingSpinner(GetPageBackground(), 1000000);
+    values->loadingSpinner = CreateLoadingSpinner(GetPageBackground(), 1000000, "");
 
     if (IsMqttConnected()) {
         AsyncExecute(AsyncMqttDisconnect, NULL, 0, 0);
