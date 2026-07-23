@@ -7,7 +7,7 @@
 #define SIMULATOR_MUSIC_TRACK_COUNT 5
 
 static const PlayMusicTrack_t g_simulatorTracks[] = {
-    {"demo/cloud.mp3", "Clouds", "LVGL", "Night Drive", 215},
+    {"demo/cloud.mp3", "夜空中最亮的星", "逃跑计划", "世界", 215},
     {"demo/sea.mp3", "Ocean Waves", "The Pocket Band", "Blue", 188},
     {"demo/road.mp3", "Long Road", "Cipher Node", "Signals", 242},
     {"demo/light.mp3", "City Lights", "LVGL", "Night Drive", 196},

@@ -9,6 +9,7 @@
 #include "page.h"
 #include "pages_declare.h"
 #include "status_bar.h"
+#include "ui_font.h"
 #include "user_assert.h"
 #include "user_memory.h"
 #include "user_msg.h"
@@ -48,6 +49,7 @@ static void UiTask(void *argument)
     (void)argument;
     CameraInit();
     lv_init();
+    UiFontInit();
     LvPortDispInit();
     LvPortIndevInit();
     display = lv_display_get_default();

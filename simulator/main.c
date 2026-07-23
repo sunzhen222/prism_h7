@@ -1,6 +1,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 
 #include "SDL2/SDL.h"
 #include "device_settings.h"
@@ -15,8 +17,34 @@
 #include "pages_declare.h"
 #include "play_music.h"
 #include "status_bar.h"
+#include "ui_font.h"
 
 static SDL_Thread *g_tickThread;
+
+static bool ValidateChineseFont(void)
+{
+    lv_font_glyph_dsc_t glyphDsc;
+    const lv_font_t *font;
+    bool fontReady;
+    bool glyphFound;
+    bool gb2312Found;
+    bool valid;
+    uint32_t codepoint;
+
+    font = UiFontGetDefault();
+    fontReady = UiFontIsChineseReady();
+    glyphFound = lv_font_get_glyph_dsc(font, &glyphDsc, 0x4e2d, 0);
+    gb2312Found = UiFontGb2312ToUnicode(0xc7e7, &codepoint);
+    valid = fontReady && glyphFound && !glyphDsc.is_placeholder &&
+            (glyphDsc.resolved_font != &lv_font_montserrat_14) &&
+            gb2312Found && (codepoint == 0x6674);
+    if (valid) {
+        printf("chinese font validation passed\n");
+    } else {
+        printf("chinese font validation failed\n");
+    }
+    return valid;
+}
 
 static int TickThread(void *data)
 {
@@ -45,10 +73,21 @@ int main(int argc, char *argv[])
     lv_display_t *display;
     lv_theme_t *theme;
     bool running = true;
+    bool fontValid;
+    bool musicFontTest;
+    int compareResult;
 
-    LV_UNUSED(argc);
-    LV_UNUSED(argv);
+    musicFontTest = false;
+    if (argc > 1) {
+        compareResult = strcmp(argv[1], "--music-font-test");
+        musicFontTest = compareResult == 0;
+    }
     lv_init();
+    UiFontInit();
+    fontValid = ValidateChineseFont();
+    if (!fontValid) {
+        return 1;
+    }
     lv_port_disp_init();
     lv_port_indev_init();
 
@@ -70,7 +109,11 @@ int main(int argc, char *argv[])
     }
 
     CreateStatusBar();
-    EnterNewPage(&g_homePage);
+    if (musicFontTest) {
+        EnterNewPage(&g_musicPage);
+    } else {
+        EnterNewPage(&g_homePage);
+    }
 
     while (running) {
         int eventAvailable;

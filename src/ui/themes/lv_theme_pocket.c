@@ -6,6 +6,7 @@
 #if LV_USE_THEME_POCKET
 
 #include "lv_theme_pocket.h"
+#include "ui_font.h"
 #include "src/core/lv_global.h"
 
 /*********************
@@ -118,6 +119,7 @@ static void style_init(my_theme_t * theme)
     lv_style_set_bg_opa(&theme->styles.scr, LV_OPA_COVER);
     lv_style_set_bg_color(&theme->styles.scr, COLOR_SCR);
     lv_style_set_text_color(&theme->styles.scr, COLOR_DIM);
+    lv_style_set_text_font(&theme->styles.scr, UiFontGetDefault());
 
     style_init_reset(&theme->styles.transp);
     lv_style_set_bg_opa(&theme->styles.transp, LV_OPA_TRANSP);
@@ -282,10 +284,12 @@ static void style_init(my_theme_t * theme)
 
     style_init_reset(&theme->styles.label);
     lv_style_set_text_color(&theme->styles.label, lv_color_white());
+    lv_style_set_text_font(&theme->styles.label, UiFontGetDefault());
 
     style_init_reset(&theme->styles.btn);
     lv_style_set_radius(&theme->styles.btn, 8);
     lv_style_set_bg_opa(&theme->styles.btn, LV_OPA_COVER);
+    lv_style_set_text_font(&theme->styles.btn, UiFontGetDefault());
     lv_style_set_text_color(&theme->styles.btn, lv_color_white());
     lv_style_set_layout(&theme->styles.btn, LV_LAYOUT_FLEX);
     lv_style_set_flex_cross_place(&theme->styles.btn, LV_FLEX_ALIGN_CENTER);
@@ -356,9 +360,9 @@ lv_theme_t * lv_theme_pocket_init(lv_display_t * disp)
     my_theme_t * theme = theme_def;
 
     theme->base.disp = disp;
-    theme->base.font_small = LV_FONT_DEFAULT;
-    theme->base.font_normal = LV_FONT_DEFAULT;
-    theme->base.font_large = LV_FONT_DEFAULT;
+    theme->base.font_small = UiFontGetDefault();
+    theme->base.font_normal = UiFontGetDefault();
+    theme->base.font_large = UiFontGetDefault();
     theme->base.apply_cb = theme_apply;
 
     style_init(theme);

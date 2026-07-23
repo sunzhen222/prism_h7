@@ -9,6 +9,7 @@
 #include "user_assert.h"
 #include "user_fs.h"
 #include "user_memory.h"
+#include "ui_font.h"
 
 #define PLAY_MUSIC_MAX_TRACKS     32
 #define PLAY_MUSIC_SCAN_DEPTH     8
@@ -66,6 +67,8 @@ static uint32_t ScanMp3Duration(FIL *file, FSIZE_t audioOffset,
                                 uint8_t *data, uint32_t dataCapacity);
 static uint32_t DecodeSyncSafe(const uint8_t *bytes);
 static uint32_t DecodeBigEndian(const uint8_t *bytes);
+static bool AppendUtf8Codepoint(char *text, size_t textLength,
+                                size_t *textIndex, uint32_t codepoint);
 static void DecodeId3Text(const uint8_t *data, uint32_t dataLength,
                           char *text, size_t textLength);
 static void FreeTrackList(void);
@@ -957,23 +960,87 @@ static uint32_t DecodeBigEndian(const uint8_t *bytes)
            ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
+static bool AppendUtf8Codepoint(char *text, size_t textLength,
+                                size_t *textIndex, uint32_t codepoint)
+{
+    uint8_t encoded[4];
+    size_t encodedLength;
+
+    if (codepoint <= 0x7f) {
+        encoded[0] = (uint8_t)codepoint;
+        encodedLength = 1;
+    } else if (codepoint <= 0x7ff) {
+        encoded[0] = 0xc0 | (uint8_t)(codepoint >> 6);
+        encoded[1] = 0x80 | (uint8_t)(codepoint & 0x3f);
+        encodedLength = 2;
+    } else if (codepoint <= 0xffff) {
+        encoded[0] = 0xe0 | (uint8_t)(codepoint >> 12);
+        encoded[1] = 0x80 | (uint8_t)((codepoint >> 6) & 0x3f);
+        encoded[2] = 0x80 | (uint8_t)(codepoint & 0x3f);
+        encodedLength = 3;
+    } else if (codepoint <= 0x10ffff) {
+        encoded[0] = 0xf0 | (uint8_t)(codepoint >> 18);
+        encoded[1] = 0x80 | (uint8_t)((codepoint >> 12) & 0x3f);
+        encoded[2] = 0x80 | (uint8_t)((codepoint >> 6) & 0x3f);
+        encoded[3] = 0x80 | (uint8_t)(codepoint & 0x3f);
+        encodedLength = 4;
+    } else {
+        return false;
+    }
+    if (encodedLength >= textLength - *textIndex) {
+        return false;
+    }
+    memcpy(&text[*textIndex], encoded, encodedLength);
+    *textIndex += encodedLength;
+    return true;
+}
+
 static void DecodeId3Text(const uint8_t *data, uint32_t dataLength,
                           char *text, size_t textLength)
 {
     uint32_t sourceIndex;
     size_t destinationIndex;
     bool highByteFirst;
+    bool appended;
 
-    if ((dataLength < 2) || (textLength == 0)) {
+    if (textLength == 0) {
+        return;
+    }
+    text[0] = '\0';
+    if (dataLength < 2) {
         return;
     }
     destinationIndex = 0;
-    if ((data[0] == 0) || (data[0] == 3)) {
+    if (data[0] == 3) {
         sourceIndex = 1;
         while ((sourceIndex < dataLength) &&
                 (destinationIndex + 1 < textLength) &&
                 (data[sourceIndex] != 0)) {
             text[destinationIndex++] = (char)data[sourceIndex++];
+        }
+    } else if (data[0] == 0) {
+        sourceIndex = 1;
+        while ((sourceIndex < dataLength) && (data[sourceIndex] != 0)) {
+            uint32_t codepoint;
+            bool gb2312Found;
+
+            gb2312Found = false;
+            codepoint = data[sourceIndex];
+            if ((data[sourceIndex] >= 0xa1) &&
+                    (sourceIndex + 1 < dataLength)) {
+                uint16_t gb2312Code;
+
+                gb2312Code = ((uint16_t)data[sourceIndex] << 8) |
+                             data[sourceIndex + 1];
+                gb2312Found = UiFontGb2312ToUnicode(gb2312Code,
+                                                    &codepoint);
+            }
+            appended = AppendUtf8Codepoint(text, textLength,
+                                           &destinationIndex, codepoint);
+            if (!appended) {
+                break;
+            }
+            sourceIndex += gb2312Found ? 2 : 1;
         }
     } else {
         sourceIndex = 1;
@@ -986,17 +1053,49 @@ static void DecodeId3Text(const uint8_t *data, uint32_t dataLength,
             sourceIndex = 3;
             highByteFirst = true;
         }
-        while ((sourceIndex + 1 < dataLength) &&
-                (destinationIndex + 1 < textLength)) {
-            uint8_t character;
+        while (sourceIndex + 1 < dataLength) {
+            uint16_t codeUnit;
+            uint32_t codepoint;
 
-            character = highByteFirst ? data[sourceIndex + 1] :
-                        data[sourceIndex];
-            if (character == 0) {
+            if (highByteFirst) {
+                codeUnit = ((uint16_t)data[sourceIndex] << 8) |
+                           data[sourceIndex + 1];
+            } else {
+                codeUnit = ((uint16_t)data[sourceIndex + 1] << 8) |
+                           data[sourceIndex];
+            }
+            sourceIndex += 2;
+            if (codeUnit == 0) {
                 break;
             }
-            text[destinationIndex++] = (char)character;
-            sourceIndex += 2;
+            codepoint = codeUnit;
+            if ((codeUnit >= 0xd800) && (codeUnit <= 0xdbff) &&
+                    (sourceIndex + 1 < dataLength)) {
+                uint16_t lowSurrogate;
+
+                if (highByteFirst) {
+                    lowSurrogate = ((uint16_t)data[sourceIndex] << 8) |
+                                   data[sourceIndex + 1];
+                } else {
+                    lowSurrogate = ((uint16_t)data[sourceIndex + 1] << 8) |
+                                   data[sourceIndex];
+                }
+                if ((lowSurrogate >= 0xdc00) &&
+                        (lowSurrogate <= 0xdfff)) {
+                    codepoint = 0x10000 +
+                                (((uint32_t)codeUnit - 0xd800) << 10) +
+                                ((uint32_t)lowSurrogate - 0xdc00);
+                    sourceIndex += 2;
+                }
+            }
+            if ((codepoint >= 0xd800) && (codepoint <= 0xdfff)) {
+                codepoint = 0xfffd;
+            }
+            appended = AppendUtf8Codepoint(text, textLength,
+                                           &destinationIndex, codepoint);
+            if (!appended) {
+                break;
+            }
         }
     }
     text[destinationIndex] = '\0';

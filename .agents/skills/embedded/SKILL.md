@@ -24,16 +24,18 @@ description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中�
 | 编译并复制 OTA 包到匹配磁盘 | `.\build.bat copy` |
 | 编译并通过 J-Link 烧录 | `.\build.bat flash` |
 | 清除、编译并烧录 | `.\build.bat rebuild flash` |
+| 编译并启动模拟器 | `.\build.bat simulator` |
+| 启动中文字体音乐页验证 | `.\build.bat simulator fonttest` |
 | 仅格式化源码 | `.\astyle.bat` |
 
-`build.bat` 会组合识别 `rebuild`、`copy` 和 `flash` 参数。它使用工程根目录的 `build/` 作为输出目录，依次执行 CMake 配置、Ninja 构建、OTA 打包，以及可选复制或烧录。
+`build.bat` 会组合识别 `rebuild`、`copy`、`flash`、`simulator` 和 `fonttest` 参数。固件使用工程根目录的 `build/` 作为输出目录，模拟器使用 `simulator_build/`。
 
 - `copy` 按容量 `768000` 到 `819200` 字节扫描可移动盘或本地盘，并复制为目标盘根目录的 `update.bin`。
 - `flash` 调用 `JLink -CommanderScript "../program.jlink"`，烧录 `build/prism_h7.hex`。
-- `simulator` 参数虽然会被脚本识别，但本项目未配置模拟器，调用后会明确失败；不要把它当作可用构建方式。
+- `simulator` 使用 SDL2 构建并启动 PC 模拟器；`fonttest` 与其组合时直接进入带中文歌曲信息的音乐页。
 - `tools/ota_file_maker/key.json` 是 OTA 打包输入，不要随意改动或泄露其内容。
 
-构建依赖包括 CMake、Ninja、Arm GNU Toolchain；烧录还要求 `JLink` 可从 `PATH` 调用。
+构建依赖包括 CMake、Ninja、Arm GNU Toolchain、Python、Node.js 和 `npx`；其中 Python 与 `npx` 用于生成独立字体包。烧录还要求 `JLink` 可从 `PATH` 调用。
 
 ### OTA 单段打包与多段合成
 
@@ -60,11 +62,24 @@ OTA_File_Maker_Console.exe file resource.bin resource.ota "/fs/system/resource.b
 使用 Windows 自带的二进制复制命令按顺序首尾合成多段 `update.bin`：
 
 ```bat
-copy /b /y "font.ota"+"resource.ota"+"firmware.ota" "update.bin"
+copy /b /y "firmware.ota"+"font.ota"+"resource.ota" "update.bin"
 if errorlevel 1 exit /b 1
 ```
 
-文件顺序就是 bootloader 的解析和安装顺序。资源段放在前面，固件段放在最后。纯固件升级不需要合成，可直接把单个 `mcu` 段输出为 `update.bin`。合成前删除或覆盖旧的 `update.bin`，并在每次打包及合成后检查错误码；不要使用文本拼接命令处理 OTA 段。
+文件顺序就是 bootloader 的解析和安装顺序。本项目固定先放固件段，再放字体及其他资源段。纯固件升级不需要合成，可直接把单个 `mcu` 段输出为 `update.bin`。合成前删除或覆盖旧的 `update.bin`，并在每次打包及合成后检查错误码；不要使用文本拼接命令处理 OTA 段。
+
+### 中文字体生成与打包
+
+- 字体源文件为 `src/ui/fonts/SourceHanSansSC-Normal.otf`。
+- `tools/font/generate_font.py` 调用固定版本 `lv_font_conv@1.5.3`，生成 14 px、4 bpp、无压缩点阵的 GB2312 字体，共 7540 个字符。
+- 生成物 `build/font.bin` 是独立 NOR 字体包，不参与 MCU 固件编译；包内包含字体头、字形描述符和点阵，目标地址固定为 `0x90000000`。
+- `build.bat` 分别生成 `firmware.ota` 和 `font.ota`，然后严格按 `firmware.ota + font.ota` 合成 `update.bin`。
+- 固件通过 LVGL fallback 保持 Montserrat 英文字体不变，仅在主字体缺少字形时从 memory-mapped NOR 读取字体。
+- 模拟器从 `simulator_build/font.bin` 加载同一格式资源，共用头部校验、CRC、二分查字和 A4 点阵回调；启动时还会校验中文 glyph，不能用 PC 系统字体代替该验证。
+- 字体 BIN 同时携带 GB2312 双字节编码到 Unicode 的常量时间查找表，音乐 ID3 编码标记为 `0` 但实际保存 GB2312/GBK 文本时复用该片外映射转换为 UTF-8，不在固件中重复保存转换表。
+- 当前 NOR 字体格式版本为 2；固件和字体 BIN 必须来自同一次构建，版本不匹配时固件会拒绝启用中文 fallback。
+- 自定义主题必须把 `UiFontGetDefault()` 写入实际的 screen、label 和 button 文本样式；只设置 `lv_theme_t` 的 `font_normal` 等字段不会自动改变对象的字体属性。
+- 修改字体包格式时，同步修改 `tools/font/generate_font.py` 与 `src/ui/fonts/ui_font.c` 中的头部结构、格式版本和校验逻辑。
 
 ## 编译输出
 
@@ -74,6 +89,7 @@ if errorlevel 1 exit /b 1
 |------|------|
 | `prism_h7.elf` | 含调试信息的 ELF 固件 |
 | `prism_h7.bin` | 裸二进制固件 |
+| `font.bin` | 写入 `0x90000000` 的独立 GB2312 NOR 字体包 |
 | `prism_h7.hex` | J-Link 使用的 Intel HEX 固件 |
 | `prism_h7.map` | 链接映射和内存分布 |
 | `update.bin` | AES 打包后的 OTA 文件 |

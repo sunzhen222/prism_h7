@@ -7,6 +7,7 @@ SET build_simulator=false
 SET build_rebuild=false
 SET build_copy=false
 SET build_flash=false
+SET build_font_test=false
 SET target_min_bytes=7680000
 SET target_max_bytes=8192000
 
@@ -23,6 +24,9 @@ for %%i in (%*) do (
     )
     if /I "%%i"=="flash" (
         set build_flash=true
+    )
+    if /I "%%i"=="fonttest" (
+        set build_font_test=true
     )
 )
 
@@ -48,6 +52,9 @@ del /q prism_h7.elf >nul 2>&1
 del /q prism_h7.bin >nul 2>&1
 del /q prism_h7.hex >nul 2>&1
 del /q update.bin >nul 2>&1
+del /q firmware.ota >nul 2>&1
+del /q font.ota >nul 2>&1
+del /q font.bin >nul 2>&1
 del /q prism_h7.exe >nul 2>&1
 
 if "%build_simulator%"=="true" (
@@ -63,8 +70,18 @@ if "%build_simulator%"=="true" (
         endlocal
         exit /b 1
     )
+    python "%SCRIPT_DIR%\tools\font\generate_font.py" "%SCRIPT_DIR%\src\ui\fonts\SourceHanSansSC-Normal.otf" "font.bin"
+    if errorlevel 1 (
+        popd
+        endlocal
+        exit /b 1
+    )
     if exist prism_h7.exe (
-        start "" prism_h7.exe
+        if "%build_font_test%"=="true" (
+            start "" prism_h7.exe --music-font-test
+        ) else (
+            start "" prism_h7.exe
+        )
     )
     popd
     endlocal
@@ -84,8 +101,36 @@ if errorlevel 1 (
     exit /b 1
 )
 if exist prism_h7.bin (
+    python "%SCRIPT_DIR%\tools\font\generate_font.py" "%SCRIPT_DIR%\src\ui\fonts\SourceHanSansSC-Normal.otf" "font.bin"
+    if errorlevel 1 (
+        popd
+        endlocal
+        exit /b 1
+    )
     copy /Y /B "%SCRIPT_DIR%\tools\ota_file_maker\key.json" "key.json"
-    "%SCRIPT_DIR%\tools\ota_file_maker\OTA_File_Maker_Console.exe" mcu prism_h7.bin update.bin 0x08020000 aes
+    if errorlevel 1 (
+        popd
+        endlocal
+        exit /b 1
+    )
+    "%SCRIPT_DIR%\tools\ota_file_maker\OTA_File_Maker_Console.exe" mcu prism_h7.bin firmware.ota 0x08020000 aes
+    if errorlevel 1 (
+        popd
+        endlocal
+        exit /b 1
+    )
+    "%SCRIPT_DIR%\tools\ota_file_maker\OTA_File_Maker_Console.exe" mcu font.bin font.ota 0x90000000 aes
+    if errorlevel 1 (
+        popd
+        endlocal
+        exit /b 1
+    )
+    copy /B /Y "firmware.ota"+"font.ota" "update.bin"
+    if errorlevel 1 (
+        popd
+        endlocal
+        exit /b 1
+    )
     if "%build_copy%"=="true" (
         set target_drive=
         for /f "usebackq delims=" %%d in (`powershell -NoProfile -Command "$min=%target_min_bytes%;$max=%target_max_bytes%;Get-CimInstance Win32_LogicalDisk | Where-Object { $_.DriveType -in 2,3 -and $_.Size -ge $min -and $_.Size -le $max } | Select-Object -ExpandProperty DeviceID -First 1"`) do set target_drive=%%d

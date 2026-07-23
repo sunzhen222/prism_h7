@@ -45,6 +45,7 @@ set(UI_DIR "${SOURCE_DIR}/ui")
 set(UI_FRAMEWORK_DIR "${UI_DIR}/framework")
 set(UI_PAGES_DIR "${UI_DIR}/pages")
 set(UI_IMAGES_DIR "${UI_DIR}/images")
+set(UI_FONTS_DIR "${UI_DIR}/fonts")
 set(UI_WIDGETS_DIR "${UI_DIR}/widgets")
 set(UI_THEMES_DIR "${UI_DIR}/themes")
 set(LVGL_DIR "${CMAKE_SOURCE_DIR}/third/lvgl")
@@ -216,6 +217,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${UI_FRAMEWORK_DIR}
     ${UI_PAGES_DIR}
     ${UI_IMAGES_DIR}
+    ${UI_FONTS_DIR}
     ${UI_WIDGETS_DIR}
     ${UI_THEMES_DIR}
     ${CTAES_DIR}
