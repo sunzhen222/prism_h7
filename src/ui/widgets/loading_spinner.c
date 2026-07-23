@@ -3,9 +3,10 @@
 #include "ui_font.h"
 #include "user_memory.h"
 
-#define SPINNER_ARC_WIDTH           8
+#define SPINNER_SIZE                44
+#define SPINNER_ARC_WIDTH           4
 #define SPINNER_ANIM_INTERVAL_MS    16
-#define SPINNER_STEP_DEGREE         5
+#define SPINNER_STEP_DEGREE         4
 #define SPINNER_INCREASE_STEP       2
 
 typedef struct {
@@ -27,8 +28,8 @@ lv_obj_t *CreateLoadingSpinner(lv_obj_t *parent, uint32_t timeout, const char *t
     lv_obj_t *bg;
     lv_obj_t *messageLabel;
     lv_obj_t *progressArc;
+    lv_obj_t *screen;
     LoadingSpinnerValue_t *values;
-    int32_t spinnerSize;
     bool hasText;
 
     values = SRAM_MALLOC(sizeof(LoadingSpinnerValue_t));
@@ -36,10 +37,12 @@ lv_obj_t *CreateLoadingSpinner(lv_obj_t *parent, uint32_t timeout, const char *t
     values->length = 70;
     values->lengthIncreasing = true;
 
-    bg = lv_obj_create(parent);
-    lv_obj_set_size(bg, lv_obj_get_width(parent), lv_obj_get_height(parent));
-    lv_obj_set_style_bg_color(bg, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(bg, LV_OPA_70, 0);
+    screen = lv_obj_get_screen(parent);
+    bg = lv_obj_create(screen);
+    lv_obj_set_size(bg, lv_pct(100), lv_pct(100));
+    lv_obj_align(bg, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_set_style_bg_color(bg, lv_color_hex(0x080A0F), 0);
+    lv_obj_set_style_bg_opa(bg, LV_OPA_40, 0);
     lv_obj_set_style_radius(bg, 0, 0);
     lv_obj_set_style_border_width(bg, 0, 0);
     lv_obj_set_style_pad_all(bg, 0, 0);
@@ -49,10 +52,9 @@ lv_obj_t *CreateLoadingSpinner(lv_obj_t *parent, uint32_t timeout, const char *t
         text = "";
     }
     hasText = text[0] != '\0';
-    spinnerSize = 48;
 
     progressArc = lv_arc_create(bg);
-    lv_obj_set_size(progressArc, spinnerSize, spinnerSize);
+    lv_obj_set_size(progressArc, SPINNER_SIZE, SPINNER_SIZE);
     if (hasText) {
         lv_obj_align(progressArc, LV_ALIGN_CENTER, 0, -20);
     } else {
@@ -65,17 +67,21 @@ lv_obj_t *CreateLoadingSpinner(lv_obj_t *parent, uint32_t timeout, const char *t
     lv_arc_set_start_angle(progressArc, 0);
     lv_arc_set_end_angle(progressArc, values->length);
     lv_obj_set_style_arc_width(progressArc, SPINNER_ARC_WIDTH, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(progressArc, lv_color_hex(0x606060), LV_PART_MAIN);
-    lv_obj_set_style_arc_color(progressArc, lv_color_hex(0x009EFF), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(progressArc, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_arc_opa(progressArc, LV_OPA_10, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(progressArc, true, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(progressArc, lv_color_hex(0x55B8FF), LV_PART_INDICATOR);
     lv_obj_set_style_arc_width(progressArc, SPINNER_ARC_WIDTH, LV_PART_INDICATOR);
     lv_obj_set_style_arc_opa(progressArc, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(progressArc, true, LV_PART_INDICATOR);
 
     messageLabel = lv_label_create(bg);
-    lv_obj_set_width(messageLabel, lv_pct(90));
+    lv_obj_set_width(messageLabel, lv_pct(86));
     lv_label_set_long_mode(messageLabel, LV_LABEL_LONG_WRAP);
     lv_label_set_text(messageLabel, text);
     lv_obj_set_style_text_align(messageLabel, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_color(messageLabel, lv_color_white(), 0);
+    lv_obj_set_style_text_color(messageLabel, lv_color_hex(0xE8EDF5), 0);
+    lv_obj_set_style_text_opa(messageLabel, LV_OPA_90, 0);
     lv_obj_set_style_text_font(messageLabel, UiFontGetDefault(), 0);
     lv_obj_align(messageLabel, LV_ALIGN_CENTER, 0, 28);
 
