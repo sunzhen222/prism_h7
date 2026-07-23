@@ -44,11 +44,14 @@ typedef struct {
 
 typedef struct {
     uint32_t version;
+    uint32_t elapsedSeconds;
+    uint32_t fileOffset;
     char path[PLAY_MUSIC_PATH_LENGTH];
 } MusicCommand_t;
 
 static void MusicTask(void *argument);
-static void PlayMp3(const char *path);
+static void PlayMp3(const char *path, uint32_t elapsedSeconds,
+                    uint32_t fileOffset);
 static int FillMp3PcmHalf(Mp3Playback_t *playback,
                           mp3d_sample_t *pcmBuffer);
 static int DecodeNextMp3Frame(Mp3Playback_t *playback,
@@ -102,6 +105,12 @@ void CreateMusicTask(void)
 
 bool MusicTaskPlay(const char *path)
 {
+    return MusicTaskPlayFrom(path, 0, 0);
+}
+
+bool MusicTaskPlayFrom(const char *path, uint32_t elapsedSeconds,
+                       uint32_t fileOffset)
+{
     MusicCommand_t command;
     osStatus_t status;
     size_t pathLength;
@@ -126,6 +135,8 @@ bool MusicTaskPlay(const char *path)
     osMessageQueueReset(g_musicQueue);
 
     command.version = g_musicCommandVersion;
+    command.elapsedSeconds = elapsedSeconds;
+    command.fileOffset = fileOffset;
     memcpy(command.path, path, pathLength + 1);
     status = osMessageQueuePut(g_musicQueue, &command, 0, 0);
     osMutexRelease(g_musicControlMutex);
@@ -197,14 +208,16 @@ static void MusicTask(void *argument)
         osMutexRelease(g_musicControlMutex);
 
         if (commandCurrent) {
-            PlayMp3(command.path);
+            PlayMp3(command.path, command.elapsedSeconds,
+                    command.fileOffset);
         }
 
         osEventFlagsSet(g_musicEventFlags, MUSIC_EVENT_IDLE);
     }
 }
 
-static void PlayMp3(const char *path)
+static void PlayMp3(const char *path, uint32_t elapsedSeconds,
+                    uint32_t fileOffset)
 {
     FIL file;
     FRESULT fileResult;
@@ -231,7 +244,17 @@ static void PlayMp3(const char *path)
         return;
     }
 
-    PlayMusicPlaybackStarted(path);
+    if (fileOffset > 0) {
+        fileResult = f_lseek(&file, fileOffset);
+        if (fileResult != FR_OK) {
+            printf("mp3 seek failed, error=%u\n",
+                   (unsigned int)fileResult);
+            f_close(&file);
+            return;
+        }
+    }
+
+    PlayMusicPlaybackStarted(path, elapsedSeconds);
 
     memset(&g_mp3Decoder, 0, sizeof(g_mp3Decoder));
     mp3dec_init(&g_mp3Decoder);

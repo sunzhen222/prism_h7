@@ -17,6 +17,7 @@ static const PlayMusicTrack_t g_simulatorTracks[] = {
 static uint32_t g_simulatorTrackCount = SIMULATOR_MUSIC_TRACK_COUNT;
 static uint32_t g_simulatorCurrentTrack;
 static uint32_t g_simulatorPlayStartTick;
+static uint32_t g_simulatorStartSeconds;
 static uint32_t g_simulatorPauseTick;
 static uint32_t g_simulatorPausedDuration;
 static uint8_t g_simulatorVolume = 70;
@@ -75,6 +76,7 @@ bool PlayMusicPlay(uint32_t index)
 
     g_simulatorCurrentTrack = index;
     g_simulatorPlayStartTick = SDL_GetTicks();
+    g_simulatorStartSeconds = 0;
     g_simulatorPauseTick = 0;
     g_simulatorPausedDuration = 0;
     g_simulatorMusicState = PLAY_MUSIC_PLAYING;
@@ -136,6 +138,7 @@ void PlayMusicResume(void)
 void PlayMusicStop(void)
 {
     g_simulatorMusicState = PLAY_MUSIC_STOPPED;
+    g_simulatorStartSeconds = 0;
 }
 
 PlayMusicState_t PlayMusicGetState(void)
@@ -155,8 +158,32 @@ uint32_t PlayMusicGetElapsedSeconds(void)
     } else {
         tick = SDL_GetTicks();
     }
-    return (tick - g_simulatorPlayStartTick -
+    return g_simulatorStartSeconds +
+           (tick - g_simulatorPlayStartTick -
             g_simulatorPausedDuration) / 1000;
+}
+
+bool PlayMusicSeek(uint32_t elapsedSeconds)
+{
+    PlayMusicTrack_t track;
+    uint32_t tick;
+    bool found;
+
+    found = PlayMusicGetCurrentTrack(&track);
+    if (!found || (track.durationSeconds == 0)) {
+        return false;
+    }
+    if (elapsedSeconds >= track.durationSeconds) {
+        elapsedSeconds = track.durationSeconds - 1;
+    }
+
+    tick = SDL_GetTicks();
+    g_simulatorPlayStartTick = tick;
+    g_simulatorStartSeconds = elapsedSeconds;
+    g_simulatorPauseTick = 0;
+    g_simulatorPausedDuration = 0;
+    g_simulatorMusicState = PLAY_MUSIC_PLAYING;
+    return true;
 }
 
 void PlayMusicSetVolume(uint8_t volume)
@@ -172,10 +199,11 @@ uint8_t PlayMusicGetVolume(void)
     return g_simulatorVolume;
 }
 
-void PlayMusicPlaybackStarted(const char *path)
+void PlayMusicPlaybackStarted(const char *path, uint32_t elapsedSeconds)
 {
     (void)path;
     g_simulatorPlayStartTick = SDL_GetTicks();
+    g_simulatorStartSeconds = elapsedSeconds;
     g_simulatorMusicState = PLAY_MUSIC_PLAYING;
 }
 
@@ -183,6 +211,7 @@ void PlayMusicPlaybackStopped(const char *path, bool completed)
 {
     (void)path;
     g_simulatorMusicState = PLAY_MUSIC_STOPPED;
+    g_simulatorStartSeconds = 0;
     if (completed) {
         PlayMusicPlayNext();
     }

@@ -36,6 +36,7 @@ typedef struct {
     uint32_t trackCount;
     uint32_t currentTrack;
     uint16_t spectrumPhase;
+    bool seeking;
 } MusicPageValues_t;
 
 static void MusicPageInit(void);
@@ -54,6 +55,7 @@ static void NextButtonHandler(lv_event_t *event);
 static void TrackButtonHandler(lv_event_t *event);
 static void AllTracksHandler(lv_event_t *event);
 static void VolumeSliderHandler(lv_event_t *event);
+static void ProgressSliderHandler(lv_event_t *event);
 static void AnimationTimerHandler(lv_timer_t *timer);
 static void SpectrumDrawHandler(lv_event_t *event);
 static void UpdateTimeLabel(MusicPageValues_t *values);
@@ -179,7 +181,8 @@ static void CreatePlayer(MusicPageValues_t *values)
     lv_obj_set_size(values->progressSlider, 244, 5);
     lv_obj_align(values->progressSlider, LV_ALIGN_TOP_MID, 0, 337);
     lv_slider_set_range(values->progressSlider, 0, 1000);
-    lv_obj_remove_flag(values->progressSlider, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(values->progressSlider, ProgressSliderHandler,
+                        LV_EVENT_ALL, values);
     lv_obj_set_style_bg_color(values->progressSlider, lv_color_hex(0x34304e),
                               LV_PART_MAIN);
     lv_obj_set_style_bg_color(values->progressSlider, lv_color_hex(0x7b61ff),
@@ -462,6 +465,61 @@ static void VolumeSliderHandler(lv_event_t *event)
     PlayMusicSetVolume((uint8_t)volume);
 }
 
+static void ProgressSliderHandler(lv_event_t *event)
+{
+    MusicPageValues_t *values;
+    PlayMusicTrack_t track;
+    lv_event_code_t code;
+    int32_t progress;
+    uint32_t elapsedSeconds;
+    bool found;
+    bool seekOk;
+
+    values = lv_event_get_user_data(event);
+    code = lv_event_get_code(event);
+    if (code == LV_EVENT_PRESSED) {
+        values->seeking = true;
+        return;
+    }
+    if ((code == LV_EVENT_VALUE_CHANGED) && values->seeking) {
+        found = PlayMusicGetCurrentTrack(&track);
+        if (!found || (track.durationSeconds == 0)) {
+            return;
+        }
+        progress = lv_slider_get_value(values->progressSlider);
+        elapsedSeconds = (uint32_t)(((uint64_t)progress *
+                                     track.durationSeconds) / 1000);
+        lv_label_set_text_fmt(values->timeLabel,
+                              "%lu:%02lu / %lu:%02lu",
+                              (unsigned long)(elapsedSeconds / 60),
+                              (unsigned long)(elapsedSeconds % 60),
+                              (unsigned long)(track.durationSeconds / 60),
+                              (unsigned long)(track.durationSeconds % 60));
+        return;
+    }
+    if (code != LV_EVENT_RELEASED) {
+        if (code == LV_EVENT_PRESS_LOST) {
+            values->seeking = false;
+            UpdateTimeLabel(values);
+        }
+        return;
+    }
+
+    values->seeking = false;
+    found = PlayMusicGetCurrentTrack(&track);
+    if (!found || (track.durationSeconds == 0)) {
+        UpdateTimeLabel(values);
+        return;
+    }
+    progress = lv_slider_get_value(values->progressSlider);
+    elapsedSeconds = (uint32_t)(((uint64_t)progress *
+                                 track.durationSeconds) / 1000);
+    seekOk = PlayMusicSeek(elapsedSeconds);
+    if (!seekOk) {
+        UpdateTimeLabel(values);
+    }
+}
+
 static void AnimationTimerHandler(lv_timer_t *timer)
 {
     MusicPageValues_t *values;
@@ -475,7 +533,9 @@ static void AnimationTimerHandler(lv_timer_t *timer)
         UpdateTrackDisplay(values);
     }
     UpdatePlaybackDisplay(values);
-    UpdateTimeLabel(values);
+    if (!values->seeking) {
+        UpdateTimeLabel(values);
+    }
 
     if (state == PLAY_MUSIC_PLAYING) {
         values->spectrumPhase = (values->spectrumPhase + 9) % 360;

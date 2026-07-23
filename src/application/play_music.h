@@ -39,10 +39,11 @@ void PlayMusicResume(void);
 void PlayMusicStop(void);
 PlayMusicState_t PlayMusicGetState(void);
 uint32_t PlayMusicGetElapsedSeconds(void);
+bool PlayMusicSeek(uint32_t elapsedSeconds);
 void PlayMusicSetVolume(uint8_t volume);
 uint8_t PlayMusicGetVolume(void);
 
-void PlayMusicPlaybackStarted(const char *path);
+void PlayMusicPlaybackStarted(const char *path, uint32_t elapsedSeconds);
 void PlayMusicPlaybackStopped(const char *path, bool completed);
 
 #endif

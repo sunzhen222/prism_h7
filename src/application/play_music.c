@@ -38,6 +38,8 @@ typedef struct PlayMusicNode {
     char *artist;
     char *album;
     uint32_t durationSeconds;
+    uint32_t audioOffset;
+    uint32_t audioSize;
 } PlayMusicNode_t;
 
 static bool ScanDirectory(const char *path, uint32_t depth,
@@ -76,6 +78,7 @@ static char *g_trackText;
 static uint32_t g_trackCount;
 static uint32_t g_currentTrack;
 static uint32_t g_playStartTick;
+static uint32_t g_playStartSeconds;
 static uint32_t g_pausedTick;
 static uint32_t g_pausedDuration;
 static uint8_t g_volume = PLAY_MUSIC_DEFAULT_VOLUME;
@@ -297,6 +300,7 @@ void PlayMusicStop(void)
 {
     LockMusic();
     g_musicState = PLAY_MUSIC_STOPPED;
+    g_playStartSeconds = 0;
     UnlockMusic();
     MusicTaskStop();
 }
@@ -314,6 +318,7 @@ PlayMusicState_t PlayMusicGetState(void)
 uint32_t PlayMusicGetElapsedSeconds(void)
 {
     uint32_t elapsedTicks;
+    uint32_t elapsedSeconds;
     uint32_t tick;
 
     tick = osKernelGetTickCount();
@@ -323,11 +328,41 @@ uint32_t PlayMusicGetElapsedSeconds(void)
     }
     if (g_musicState == PLAY_MUSIC_STOPPED) {
         elapsedTicks = 0;
+        elapsedSeconds = 0;
     } else {
         elapsedTicks = tick - g_playStartTick - g_pausedDuration;
+        elapsedSeconds = g_playStartSeconds + elapsedTicks / 1000;
     }
     UnlockMusic();
-    return elapsedTicks / 1000;
+    return elapsedSeconds;
+}
+
+bool PlayMusicSeek(uint32_t elapsedSeconds)
+{
+    PlayMusicNode_t *node;
+    char path[PLAY_MUSIC_PATH_LENGTH];
+    uint32_t durationSeconds;
+    uint32_t fileOffset;
+    bool sent;
+
+    LockMusic();
+    node = GetTrackNode(g_currentTrack);
+    if ((node == NULL) || (node->durationSeconds == 0)) {
+        UnlockMusic();
+        return false;
+    }
+    durationSeconds = node->durationSeconds;
+    if (elapsedSeconds >= durationSeconds) {
+        elapsedSeconds = durationSeconds - 1;
+    }
+    fileOffset = node->audioOffset +
+                 (uint32_t)(((uint64_t)node->audioSize * elapsedSeconds) /
+                            durationSeconds);
+    CopyText(path, sizeof(path), node->path);
+    UnlockMusic();
+
+    sent = MusicTaskPlayFrom(path, elapsedSeconds, fileOffset);
+    return sent;
 }
 
 void PlayMusicSetVolume(uint8_t volume)
@@ -343,7 +378,7 @@ uint8_t PlayMusicGetVolume(void)
     return g_volume;
 }
 
-void PlayMusicPlaybackStarted(const char *path)
+void PlayMusicPlaybackStarted(const char *path, uint32_t elapsedSeconds)
 {
     uint32_t tick;
 
@@ -351,6 +386,7 @@ void PlayMusicPlaybackStarted(const char *path)
     tick = osKernelGetTickCount();
     LockMusic();
     g_playStartTick = tick;
+    g_playStartSeconds = elapsedSeconds;
     g_pausedTick = 0;
     g_pausedDuration = 0;
     g_musicState = PLAY_MUSIC_PLAYING;
@@ -367,6 +403,7 @@ void PlayMusicPlaybackStopped(const char *path, bool completed)
                (g_musicState == PLAY_MUSIC_PLAYING) &&
                (g_trackCount > 0);
     g_musicState = PLAY_MUSIC_STOPPED;
+    g_playStartSeconds = 0;
     UnlockMusic();
 
     if (playNext) {
@@ -693,6 +730,10 @@ static void ReadTrackDuration(FIL *file, FSIZE_t audioOffset,
         return;
     }
 
+    audioOffset += frameOffset;
+    node->audioOffset = (uint32_t)audioOffset;
+    node->audioSize = (uint32_t)(f_size(file) - audioOffset);
+
     frameCount = ReadMp3VbrFrameCount(data, readBytes, frameOffset, &header);
     if (frameCount > 0) {
         durationNumerator = (uint64_t)frameCount * header.samplesPerFrame;
@@ -701,7 +742,6 @@ static void ReadTrackDuration(FIL *file, FSIZE_t audioOffset,
         return;
     }
 
-    audioOffset += frameOffset;
     node->durationSeconds = ScanMp3Duration(file, audioOffset, data,
                                             sizeof(data));
 }
