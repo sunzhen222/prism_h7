@@ -1,6 +1,7 @@
 #include "test_cmd.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "FreeRTOS.h"
@@ -9,6 +10,7 @@
 #include "stm32h7xx_hal.h"
 #include "task.h"
 #include "user_memory.h"
+#include "user_utils.h"
 
 #define CMD_MAX_ARGC             16U
 #define CMD_ARGUMENT_BUFFER_SIZE 256U
@@ -33,6 +35,7 @@ static void HeapInfoFunc(int argc, char *argv[]);
 static void GetTickFunc(int argc, char *argv[]);
 static void HardFaultFunc(int argc, char *argv[]);
 static void RebootFunc(int argc, char *argv[]);
+static void ReadFunc(int argc, char *argv[]);
 
 static const TestCmdItem_t g_testCmdTable[] = {
     {"help",                HelpFunc                    },
@@ -43,6 +46,7 @@ static const TestCmdItem_t g_testCmdTable[] = {
     {"get tick",            GetTickFunc                 },
     {"hardfault",           HardFaultFunc               },
     {"reboot",              RebootFunc                  },
+    {"read:",               ReadFunc                    },
 };
 
 static TestCmdNode_t g_testCmdListHead;
@@ -258,4 +262,28 @@ static void HardFaultFunc(int argc, char *argv[])
     printf("trigger hardfault by writing invalid pointer\n");
     *pointer = 0x12345678U;
     __DSB();
+}
+
+static void ReadFunc(int argc, char *argv[])
+{
+    char *addressEnd;
+    char *lengthEnd;
+    unsigned long address;
+    unsigned long length;
+
+    if (argc != 2) {
+        printf("usage: read:<hex address> <hex length>\n");
+        return;
+    }
+
+    address = strtoul(argv[0], &addressEnd, 16);
+    length = strtoul(argv[1], &lengthEnd, 10);
+    if ((addressEnd == argv[0]) || (*addressEnd != '\0') ||
+            (lengthEnd == argv[1]) || (*lengthEnd != '\0') ||
+            (length > UINT16_MAX)) {
+        printf("read: invalid argument\n");
+        return;
+    }
+
+    PrintArray("read", (const void *)(uintptr_t)address, (uint16_t)length);
 }
