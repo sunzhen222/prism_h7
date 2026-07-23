@@ -18,6 +18,18 @@
                                    PLAY_MUSIC_ARTIST_LENGTH + \
                                    PLAY_MUSIC_ALBUM_LENGTH)
 #define PLAY_MUSIC_DEFAULT_VOLUME 70
+#define MP3_HEADER_SEARCH_SIZE     4096
+
+typedef struct {
+    uint32_t bitrateKbps;
+    uint32_t sampleRate;
+    uint16_t frameSize;
+    uint16_t samplesPerFrame;
+    uint8_t version;
+    uint8_t layer;
+    bool mono;
+    bool crcPresent;
+} Mp3FrameHeader_t;
 
 typedef struct PlayMusicNode {
     struct PlayMusicNode *next;
@@ -40,6 +52,16 @@ static PlayMusicNode_t *GetTrackNode(uint32_t index);
 static void CopyTrack(const PlayMusicNode_t *node, PlayMusicTrack_t *track);
 static void SetTrackFallback(PlayMusicNode_t *node);
 static void ReadTrackMetadata(PlayMusicNode_t *node);
+static void ReadTrackDuration(FIL *file, FSIZE_t audioOffset,
+                              PlayMusicNode_t *node);
+static bool ParseMp3FrameHeader(const uint8_t *data,
+                                Mp3FrameHeader_t *header);
+static uint32_t ReadMp3VbrFrameCount(const uint8_t *data,
+                                     uint32_t dataLength,
+                                     uint32_t frameOffset,
+                                     const Mp3FrameHeader_t *header);
+static uint32_t ScanMp3Duration(FIL *file, FSIZE_t audioOffset,
+                                uint8_t *data, uint32_t dataCapacity);
 static uint32_t DecodeSyncSafe(const uint8_t *bytes);
 static uint32_t DecodeBigEndian(const uint8_t *bytes);
 static void DecodeId3Text(const uint8_t *data, uint32_t dataLength,
@@ -532,6 +554,7 @@ static void ReadTrackMetadata(PlayMusicNode_t *node)
     uint32_t tagSize;
     uint32_t offset;
     uint8_t version;
+    uint8_t tagFlags;
     bool id3Header;
 
     fileResult = f_open(&file, node->path, FA_READ);
@@ -545,11 +568,13 @@ static void ReadTrackMetadata(PlayMusicNode_t *node)
     }
     if ((fileResult != FR_OK) || (readBytes != sizeof(header)) ||
             !id3Header) {
+        ReadTrackDuration(&file, 0, node);
         f_close(&file);
         return;
     }
 
     version = header[3];
+    tagFlags = header[5];
     tagSize = DecodeSyncSafe(&header[6]);
     offset = 10;
     while ((offset + 10 <= tagSize + 10) && (offset < 65536)) {
@@ -608,7 +633,269 @@ static void ReadTrackMetadata(PlayMusicNode_t *node)
         }
         offset += 10 + frameSize;
     }
+    offset = tagSize + 10;
+    if ((tagFlags & 0x10) != 0) {
+        offset += 10;
+    }
+    ReadTrackDuration(&file, offset, node);
     f_close(&file);
+}
+
+static void ReadTrackDuration(FIL *file, FSIZE_t audioOffset,
+                              PlayMusicNode_t *node)
+{
+    uint8_t data[MP3_HEADER_SEARCH_SIZE];
+    Mp3FrameHeader_t header;
+    FRESULT fileResult;
+    UINT readBytes;
+    uint32_t frameOffset;
+    uint32_t frameCount;
+    uint64_t durationNumerator;
+    bool headerFound;
+    bool nextHeaderFound;
+
+    fileResult = f_lseek(file, audioOffset);
+    if (fileResult != FR_OK) {
+        return;
+    }
+    fileResult = f_read(file, data, sizeof(data), &readBytes);
+    if ((fileResult != FR_OK) || (readBytes < 4)) {
+        return;
+    }
+
+    headerFound = false;
+    frameOffset = 0;
+    while (frameOffset + 4 <= readBytes) {
+        headerFound = ParseMp3FrameHeader(&data[frameOffset], &header);
+        if (headerFound &&
+                (frameOffset + header.frameSize + 4 <= readBytes)) {
+            Mp3FrameHeader_t nextHeader;
+
+            nextHeaderFound = ParseMp3FrameHeader(
+                                  &data[frameOffset + header.frameSize],
+                                  &nextHeader);
+            headerFound = nextHeaderFound &&
+                          (nextHeader.version == header.version) &&
+                          (nextHeader.layer == header.layer) &&
+                          (nextHeader.sampleRate == header.sampleRate);
+        }
+        if (headerFound) {
+            break;
+        }
+        frameOffset++;
+    }
+    if (!headerFound) {
+        return;
+    }
+
+    frameCount = ReadMp3VbrFrameCount(data, readBytes, frameOffset, &header);
+    if (frameCount > 0) {
+        durationNumerator = (uint64_t)frameCount * header.samplesPerFrame;
+        node->durationSeconds = (uint32_t)(durationNumerator /
+                                           header.sampleRate);
+        return;
+    }
+
+    audioOffset += frameOffset;
+    node->durationSeconds = ScanMp3Duration(file, audioOffset, data,
+                                            sizeof(data));
+}
+
+static bool ParseMp3FrameHeader(const uint8_t *data,
+                                Mp3FrameHeader_t *header)
+{
+    static const uint16_t mpeg1Bitrates[3][15] = {
+        {
+            0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384,
+            416, 448
+        },
+        {
+            0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256,
+            320, 384
+        },
+        {
+            0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224,
+            256, 320
+        },
+    };
+    static const uint16_t mpeg2Bitrates[3][15] = {
+        {
+            0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192,
+            224, 256
+        },
+        {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160},
+        {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160},
+    };
+    static const uint32_t sampleRates[3] = {44100, 48000, 32000};
+    uint32_t bitrateIndex;
+    uint32_t sampleRateIndex;
+    uint32_t versionBits;
+    uint32_t layerBits;
+    uint32_t padding;
+    uint32_t frameSize;
+
+    if ((data[0] != 0xff) || ((data[1] & 0xe0) != 0xe0)) {
+        return false;
+    }
+    versionBits = (data[1] >> 3) & 0x03;
+    layerBits = (data[1] >> 1) & 0x03;
+    bitrateIndex = (data[2] >> 4) & 0x0f;
+    sampleRateIndex = (data[2] >> 2) & 0x03;
+    if ((versionBits == 1) || (layerBits == 0) || (bitrateIndex == 0) ||
+            (bitrateIndex == 15) || (sampleRateIndex == 3)) {
+        return false;
+    }
+
+    header->version = versionBits;
+    header->layer = 4 - layerBits;
+    header->sampleRate = sampleRates[sampleRateIndex];
+    if (versionBits == 2) {
+        header->sampleRate /= 2;
+    } else if (versionBits == 0) {
+        header->sampleRate /= 4;
+    }
+    if (versionBits == 3) {
+        header->bitrateKbps = mpeg1Bitrates[header->layer - 1][bitrateIndex];
+    } else {
+        header->bitrateKbps = mpeg2Bitrates[header->layer - 1][bitrateIndex];
+    }
+    if (header->layer == 1) {
+        header->samplesPerFrame = 384;
+    } else if ((header->layer == 3) && (versionBits != 3)) {
+        header->samplesPerFrame = 576;
+    } else {
+        header->samplesPerFrame = 1152;
+    }
+    padding = (data[2] >> 1) & 0x01;
+    frameSize = header->samplesPerFrame * header->bitrateKbps * 125 /
+                header->sampleRate;
+    if (header->layer == 1) {
+        frameSize &= ~3;
+        frameSize += padding * 4;
+    } else {
+        frameSize += padding;
+    }
+    header->frameSize = (uint16_t)frameSize;
+    header->mono = ((data[3] >> 6) & 0x03) == 3;
+    header->crcPresent = (data[1] & 0x01) == 0;
+    return frameSize >= 4;
+}
+
+static uint32_t ReadMp3VbrFrameCount(const uint8_t *data,
+                                     uint32_t dataLength,
+                                     uint32_t frameOffset,
+                                     const Mp3FrameHeader_t *header)
+{
+    uint32_t xingOffset;
+    uint32_t vbriOffset;
+    uint32_t sideInfoSize;
+    uint32_t frameEnd;
+    uint32_t flags;
+    bool xingHeader;
+    bool vbriHeader;
+
+    if (header->layer != 3) {
+        return 0;
+    }
+    frameEnd = frameOffset + header->frameSize;
+    if (frameEnd > dataLength) {
+        frameEnd = dataLength;
+    }
+    if (header->version == 3) {
+        sideInfoSize = header->mono ? 17 : 32;
+    } else {
+        sideInfoSize = header->mono ? 9 : 17;
+    }
+    xingOffset = frameOffset + 4 + sideInfoSize;
+    if (header->crcPresent) {
+        xingOffset += 2;
+    }
+    if (xingOffset + 12 <= frameEnd) {
+        xingHeader = memcmp(&data[xingOffset], "Xing", 4) == 0;
+        if (!xingHeader) {
+            xingHeader = memcmp(&data[xingOffset], "Info", 4) == 0;
+        }
+        if (xingHeader) {
+            flags = DecodeBigEndian(&data[xingOffset + 4]);
+            if ((flags & 0x01) != 0) {
+                return DecodeBigEndian(&data[xingOffset + 8]);
+            }
+        }
+    }
+
+    vbriOffset = frameOffset + 36;
+    if (vbriOffset + 18 <= frameEnd) {
+        vbriHeader = memcmp(&data[vbriOffset], "VBRI", 4) == 0;
+        if (vbriHeader) {
+            return DecodeBigEndian(&data[vbriOffset + 14]);
+        }
+    }
+    return 0;
+}
+
+static uint32_t ScanMp3Duration(FIL *file, FSIZE_t audioOffset,
+                                uint8_t *data, uint32_t dataCapacity)
+{
+    Mp3FrameHeader_t header;
+    FRESULT fileResult;
+    UINT readBytes;
+    uint64_t sampleCount;
+    uint32_t sampleRate;
+    uint32_t validBytes;
+    uint32_t dataOffset;
+    uint32_t remainingBytes;
+    uint32_t readCapacity;
+    bool endOfFile;
+    bool headerFound;
+
+    fileResult = f_lseek(file, audioOffset);
+    if (fileResult != FR_OK) {
+        return 0;
+    }
+    sampleCount = 0;
+    sampleRate = 0;
+    validBytes = 0;
+    dataOffset = 0;
+    endOfFile = false;
+
+    for (;;) {
+        remainingBytes = validBytes - dataOffset;
+        if (!endOfFile && (remainingBytes < dataCapacity / 2)) {
+            if ((remainingBytes > 0) && (dataOffset > 0)) {
+                memmove(data, &data[dataOffset], remainingBytes);
+            }
+            validBytes = remainingBytes;
+            dataOffset = 0;
+            readCapacity = dataCapacity - validBytes;
+            fileResult = f_read(file, &data[validBytes], readCapacity,
+                                &readBytes);
+            if (fileResult != FR_OK) {
+                return 0;
+            }
+            validBytes += readBytes;
+            endOfFile = readBytes < readCapacity;
+            remainingBytes = validBytes;
+        }
+        if (remainingBytes < 4) {
+            break;
+        }
+
+        headerFound = ParseMp3FrameHeader(&data[dataOffset], &header);
+        if (!headerFound || (header.frameSize > remainingBytes)) {
+            break;
+        }
+        if (sampleRate == 0) {
+            sampleRate = header.sampleRate;
+        } else if (sampleRate != header.sampleRate) {
+            break;
+        }
+        sampleCount += header.samplesPerFrame;
+        dataOffset += header.frameSize;
+    }
+    if (sampleRate == 0) {
+        return 0;
+    }
+    return (uint32_t)(sampleCount / sampleRate);
 }
 
 static uint32_t DecodeSyncSafe(const uint8_t *bytes)
