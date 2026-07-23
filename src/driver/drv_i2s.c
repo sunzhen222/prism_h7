@@ -9,6 +9,7 @@ I2S_HandleTypeDef hi2s2;
 static DMA_HandleTypeDef g_i2sTxDma;
 static osSemaphoreId_t g_i2sDmaSemaphore;
 static volatile bool g_i2sDmaError;
+static volatile uint32_t g_i2sDmaFreeHalf;
 
 void I2sInit(void)
 {
@@ -78,7 +79,7 @@ void I2sInit(void)
     HAL_NVIC_SetPriority(DMA1_Stream0_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(DMA1_Stream0_IRQn);
 
-    g_i2sDmaSemaphore = osSemaphoreNew(2, 0, NULL);
+    g_i2sDmaSemaphore = osSemaphoreNew(1, 0, NULL);
     ASSERT(g_i2sDmaSemaphore != NULL);
 }
 
@@ -124,6 +125,7 @@ bool I2sStartDma(const int16_t *samples, uint16_t sampleCount)
     }
 
     g_i2sDmaError = false;
+    g_i2sDmaFreeHalf = 0;
     I2sPrepareDmaBuffer(samples, sampleCount);
     status = HAL_I2S_Transmit_DMA(&hi2s2, (const uint16_t *)samples,
                                   sampleCount);
@@ -146,12 +148,21 @@ bool I2sResumeDma(void)
     return status == HAL_OK;
 }
 
-bool I2sWaitDma(uint32_t timeout)
+bool I2sWaitDma(uint32_t timeout, uint32_t *freeHalf)
 {
     osStatus_t status;
 
+    if (freeHalf == NULL) {
+        return false;
+    }
+
     status = osSemaphoreAcquire(g_i2sDmaSemaphore, timeout);
-    return (status == osOK) && !g_i2sDmaError;
+    if ((status != osOK) || g_i2sDmaError) {
+        return false;
+    }
+
+    *freeHalf = g_i2sDmaFreeHalf;
+    return true;
 }
 
 bool I2sStopDma(void)
@@ -170,6 +181,7 @@ void I2sDmaIrqHandler(void)
 void HAL_I2S_TxHalfCpltCallback(I2S_HandleTypeDef *i2s)
 {
     if (i2s->Instance == SPI2) {
+        g_i2sDmaFreeHalf = 0;
         osSemaphoreRelease(g_i2sDmaSemaphore);
     }
 }
@@ -177,6 +189,7 @@ void HAL_I2S_TxHalfCpltCallback(I2S_HandleTypeDef *i2s)
 void HAL_I2S_TxCpltCallback(I2S_HandleTypeDef *i2s)
 {
     if (i2s->Instance == SPI2) {
+        g_i2sDmaFreeHalf = 1;
         osSemaphoreRelease(g_i2sDmaSemaphore);
     }
 }

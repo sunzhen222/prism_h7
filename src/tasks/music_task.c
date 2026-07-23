@@ -58,7 +58,7 @@ static bool FillMp3Input(FIL *file, uint32_t *validBytes, bool *endOfFile);
 static void ConsumeMp3Input(uint32_t *validBytes, uint32_t consumedBytes);
 static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount,
                               int channelCount);
-static bool WaitMp3Dma(Mp3Profile_t *profile);
+static bool WaitMp3Dma(Mp3Profile_t *profile, uint32_t *freeHalf);
 static void ResetMp3Profile(Mp3Profile_t *profile);
 static void PrintMp3Profile(Mp3Profile_t *profile, uint32_t audioFreq);
 
@@ -84,7 +84,7 @@ void CreateMusicTask(void)
         .cb_size = sizeof(g_musicTaskControlBlock),
         .stack_mem = g_musicTaskStack,
         .stack_size = sizeof(g_musicTaskStack),
-        .priority = osPriorityAboveNormal,
+        .priority = osPriorityHigh1,
     };
 
     PlayMusicInit();
@@ -214,8 +214,7 @@ static void PlayMp3(const char *path)
         .profile = &profile,
     };
     uint16_t dmaSampleCount;
-    uint32_t nextHalf = 0;
-    uint32_t otherHalf;
+    uint32_t freeHalf;
     int firstHalfFrames;
     int secondHalfFrames;
     int filledFrames;
@@ -261,12 +260,13 @@ static void PlayMp3(const char *path)
     dmaStarted = true;
 
     if (secondHalfFrames < MP3_DMA_FRAMES_PER_HALF) {
-        waitOk = WaitMp3Dma(&profile);
+        waitOk = WaitMp3Dma(&profile, &freeHalf);
         if (waitOk && (secondHalfFrames > 0)) {
-            memset(g_mp3PcmBuffer[0], 0, sizeof(g_mp3PcmBuffer[0]));
-            I2sPrepareDmaBuffer(g_mp3PcmBuffer[0],
+            memset(g_mp3PcmBuffer[freeHalf], 0,
+                   sizeof(g_mp3PcmBuffer[freeHalf]));
+            I2sPrepareDmaBuffer(g_mp3PcmBuffer[freeHalf],
                                 MP3_DMA_HALF_SAMPLE_CAPACITY);
-            waitOk = WaitMp3Dma(&profile);
+            waitOk = WaitMp3Dma(&profile, &freeHalf);
         }
         if (!waitOk) {
             printf("mp3 i2s dma wait failed\n");
@@ -276,31 +276,30 @@ static void PlayMp3(const char *path)
     }
 
     for (;;) {
-        waitOk = WaitMp3Dma(&profile);
+        waitOk = WaitMp3Dma(&profile, &freeHalf);
         if (!waitOk) {
             printf("mp3 i2s dma wait failed\n");
             break;
         }
 
         filledFrames = FillMp3PcmHalf(&playback,
-                                      g_mp3PcmBuffer[nextHalf]);
+                                      g_mp3PcmBuffer[freeHalf]);
         if (filledFrames < 0) {
             break;
         }
 
         if (filledFrames < MP3_DMA_FRAMES_PER_HALF) {
             if (filledFrames > 0) {
-                waitOk = WaitMp3Dma(&profile);
+                waitOk = WaitMp3Dma(&profile, &freeHalf);
                 if (waitOk) {
-                    otherHalf = nextHalf ^ 1;
-                    memset(g_mp3PcmBuffer[otherHalf], 0,
-                           sizeof(g_mp3PcmBuffer[otherHalf]));
-                    I2sPrepareDmaBuffer(g_mp3PcmBuffer[otherHalf],
+                    memset(g_mp3PcmBuffer[freeHalf], 0,
+                           sizeof(g_mp3PcmBuffer[freeHalf]));
+                    I2sPrepareDmaBuffer(g_mp3PcmBuffer[freeHalf],
                                         MP3_DMA_HALF_SAMPLE_CAPACITY);
-                    waitOk = WaitMp3Dma(&profile);
+                    waitOk = WaitMp3Dma(&profile, &freeHalf);
                 }
             } else {
-                waitOk = WaitMp3Dma(&profile);
+                waitOk = WaitMp3Dma(&profile, &freeHalf);
             }
             if (!waitOk) {
                 printf("mp3 i2s dma drain failed\n");
@@ -308,8 +307,6 @@ static void PlayMp3(const char *path)
             playbackCompleted = waitOk && !g_mp3StopRequested;
             break;
         }
-
-        nextHalf ^= 1;
     }
 
 playback_end:
@@ -538,7 +535,7 @@ static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount,
     return outputSampleCount;
 }
 
-static bool WaitMp3Dma(Mp3Profile_t *profile)
+static bool WaitMp3Dma(Mp3Profile_t *profile, uint32_t *freeHalf)
 {
     uint32_t startCycles;
     uint32_t elapsedCycles;
@@ -568,7 +565,7 @@ static bool WaitMp3Dma(Mp3Profile_t *profile)
     }
 
     startCycles = DWT->CYCCNT;
-    waitOk = I2sWaitDma(MP3_DMA_WAIT_TIMEOUT);
+    waitOk = I2sWaitDma(MP3_DMA_WAIT_TIMEOUT, freeHalf);
     elapsedCycles = DWT->CYCCNT - startCycles;
     profile->waitCycles += elapsedCycles;
     return waitOk;
