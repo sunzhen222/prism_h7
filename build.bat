@@ -8,6 +8,7 @@ SET build_rebuild=false
 SET build_copy=false
 SET build_flash=false
 SET build_font_test=false
+SET build_full=false
 SET target_min_bytes=7680000
 SET target_max_bytes=8192000
 
@@ -27,6 +28,9 @@ for %%i in (%*) do (
     )
     if /I "%%i"=="fonttest" (
         set build_font_test=true
+    )
+    if /I "%%i"=="full" (
+        set build_full=true
     )
 )
 
@@ -101,12 +105,6 @@ if errorlevel 1 (
     exit /b 1
 )
 if exist prism_h7.bin (
-    python "%SCRIPT_DIR%\tools\font\generate_font.py" "%SCRIPT_DIR%\src\ui\fonts\SourceHanSansSC-Normal.otf" "font.bin"
-    if errorlevel 1 (
-        popd
-        endlocal
-        exit /b 1
-    )
     copy /Y /B "%SCRIPT_DIR%\tools\ota_file_maker\key.json" "key.json"
     if errorlevel 1 (
         popd
@@ -119,17 +117,32 @@ if exist prism_h7.bin (
         endlocal
         exit /b 1
     )
-    "%SCRIPT_DIR%\tools\ota_file_maker\OTA_File_Maker_Console.exe" mcu font.bin font.ota 0x90000000 aes
-    if errorlevel 1 (
-        popd
-        endlocal
-        exit /b 1
-    )
-    copy /B /Y "firmware.ota"+"font.ota" "update.bin"
-    if errorlevel 1 (
-        popd
-        endlocal
-        exit /b 1
+    if "%build_full%"=="true" (
+        python "%SCRIPT_DIR%\tools\font\generate_font.py" "%SCRIPT_DIR%\src\ui\fonts\SourceHanSansSC-Normal.otf" "font.bin"
+        if errorlevel 1 (
+            popd
+            endlocal
+            exit /b 1
+        )
+        "%SCRIPT_DIR%\tools\ota_file_maker\OTA_File_Maker_Console.exe" mcu font.bin font.ota 0x90000000 aes
+        if errorlevel 1 (
+            popd
+            endlocal
+            exit /b 1
+        )
+        copy /B /Y "firmware.ota"+"font.ota" "update.bin"
+        if errorlevel 1 (
+            popd
+            endlocal
+            exit /b 1
+        )
+    ) else (
+        copy /B /Y "firmware.ota" "update.bin"
+        if errorlevel 1 (
+            popd
+            endlocal
+            exit /b 1
+        )
     )
     if "%build_copy%"=="true" (
         set target_drive=
