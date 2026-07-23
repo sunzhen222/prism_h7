@@ -35,6 +35,37 @@ description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中�
 
 构建依赖包括 CMake、Ninja、Arm GNU Toolchain；烧录还要求 `JLink` 可从 `PATH` 调用。
 
+### OTA 单段打包与多段合成
+
+新版 `OTA_File_Maker_Console.exe` 每次只生成一个独立 OTA 段。命令格式为：
+
+```bat
+OTA_File_Maker_Console.exe mcu <源文件> <输出段> <目标地址> <aes|none>
+OTA_File_Maker_Console.exe file <源文件> <输出段> <目标路径> <aes|none>
+```
+
+- `mcu` 的 `mark` 为 `~update!`，适用于 MCU 可寻址存储，JSON 头包含数值型 `targetAddress`；地址接受十进制或带 `0x` 前缀的十六进制。
+- `file` 的 `mark` 为 `~file!`，用于把解压数据写入指定文件，JSON 头包含字符串型 `targetPath`。
+- 每个输出段均保持独立格式：`uint32_t JSON长度 + UTF-8 JSON + '\0' + payload`。不要在段之间添加额外头、分隔符或填充。
+- AES 打包依赖当前工作目录下的 `key.json`。
+
+示例：
+
+```bat
+OTA_File_Maker_Console.exe mcu prism_h7.bin firmware.ota 0x08020000 aes
+OTA_File_Maker_Console.exe mcu font.bin font.ota 0x90000000 aes
+OTA_File_Maker_Console.exe file resource.bin resource.ota "/fs/system/resource.bin" aes
+```
+
+使用 Windows 自带的二进制复制命令按顺序首尾合成多段 `update.bin`：
+
+```bat
+copy /b /y "font.ota"+"resource.ota"+"firmware.ota" "update.bin"
+if errorlevel 1 exit /b 1
+```
+
+文件顺序就是 bootloader 的解析和安装顺序。资源段放在前面，固件段放在最后。纯固件升级不需要合成，可直接把单个 `mcu` 段输出为 `update.bin`。合成前删除或覆盖旧的 `update.bin`，并在每次打包及合成后检查错误码；不要使用文本拼接命令处理 OTA 段。
+
 ## 编译输出
 
 构建成功后，`build/` 中的主要产物为：
