@@ -45,6 +45,8 @@ typedef struct PlayMusicNode {
     uint32_t durationSeconds;
     uint32_t audioOffset;
     uint32_t audioSize;
+    uint32_t trackNumber;
+    uint32_t folderOrder;
 } PlayMusicNode_t;
 
 static bool ScanDirectory(const char *path, uint32_t depth,
@@ -59,6 +61,10 @@ static PlayMusicNode_t *GetTrackNode(uint32_t index);
 static void CopyTrack(const PlayMusicNode_t *node, PlayMusicTrack_t *track);
 static void SetTrackFallback(PlayMusicNode_t *node);
 static void ReadTrackMetadata(PlayMusicNode_t *node);
+static uint32_t ParseTrackNumber(const char *text);
+static bool IsSameDirectory(const char *firstPath, const char *secondPath);
+static bool TrackComesBefore(const PlayMusicNode_t *first, const PlayMusicNode_t *second);
+static void SortTracks(PlayMusicNode_t *nodes, uint32_t trackCount);
 static void ReadTrackDuration(FIL *file, FSIZE_t audioOffset,
                               PlayMusicNode_t *node);
 static bool FindMp3FrameHeader(const uint8_t *data, uint32_t dataLength,
@@ -147,6 +153,7 @@ bool PlayMusicRefreshTracks(void)
             SetTrackFallback(&nodes[index]);
             ReadTrackMetadata(&nodes[index]);
         }
+        SortTracks(nodes, trackCount);
     }
     EXT_FREE(paths);
 
@@ -611,6 +618,7 @@ static void ReadTrackMetadata(PlayMusicNode_t *node)
     UINT readBytes;
     uint8_t header[10];
     uint8_t textData[128];
+    char trackText[16];
     uint32_t tagSize;
     uint32_t offset;
     uint8_t version;
@@ -644,6 +652,7 @@ static void ReadTrackMetadata(PlayMusicNode_t *node)
         bool titleFrame;
         bool artistFrame;
         bool albumFrame;
+        bool trackFrame;
 
         fileResult = f_lseek(&file, offset);
         if (fileResult != FR_OK) {
@@ -666,6 +675,7 @@ static void ReadTrackMetadata(PlayMusicNode_t *node)
         titleFrame = memcmp(header, "TIT2", 4) == 0;
         artistFrame = memcmp(header, "TPE1", 4) == 0;
         albumFrame = memcmp(header, "TALB", 4) == 0;
+        trackFrame = memcmp(header, "TRCK", 4) == 0;
         destination = NULL;
         destinationLength = 0;
         if (titleFrame) {
@@ -677,6 +687,9 @@ static void ReadTrackMetadata(PlayMusicNode_t *node)
         } else if (albumFrame) {
             destination = node->album;
             destinationLength = PLAY_MUSIC_ALBUM_LENGTH;
+        } else if (trackFrame) {
+            destination = trackText;
+            destinationLength = sizeof(trackText);
         }
         if (destination != NULL) {
             uint32_t textLength;
@@ -689,6 +702,9 @@ static void ReadTrackMetadata(PlayMusicNode_t *node)
             if ((fileResult == FR_OK) && (readBytes == textLength)) {
                 DecodeId3Text(textData, textLength, destination,
                               destinationLength);
+                if (trackFrame) {
+                    node->trackNumber = ParseTrackNumber(trackText);
+                }
             }
         }
         offset += 10 + frameSize;
@@ -699,6 +715,99 @@ static void ReadTrackMetadata(PlayMusicNode_t *node)
     }
     ReadTrackDuration(&file, offset, node);
     f_close(&file);
+}
+
+static uint32_t ParseTrackNumber(const char *text)
+{
+    uint32_t trackNumber;
+    uint32_t digit;
+
+    trackNumber = 0;
+    while ((*text == ' ') || (*text == '\t')) {
+        text++;
+    }
+    while ((*text >= '0') && (*text <= '9')) {
+        digit = (uint32_t)(*text - '0');
+        if (trackNumber > (UINT32_MAX - digit) / 10) {
+            return 0;
+        }
+        trackNumber = trackNumber * 10 + digit;
+        text++;
+    }
+    return trackNumber;
+}
+
+static bool IsSameDirectory(const char *firstPath, const char *secondPath)
+{
+    const char *firstSeparator;
+    const char *secondSeparator;
+    size_t firstLength;
+    size_t secondLength;
+
+    firstSeparator = strrchr(firstPath, '/');
+    secondSeparator = strrchr(secondPath, '/');
+    firstLength = firstSeparator == NULL ? 0 :
+                  (size_t)(firstSeparator - firstPath);
+    secondLength = secondSeparator == NULL ? 0 :
+                   (size_t)(secondSeparator - secondPath);
+    if (firstLength != secondLength) {
+        return false;
+    }
+    return memcmp(firstPath, secondPath, firstLength) == 0;
+}
+
+static bool TrackComesBefore(const PlayMusicNode_t *first, const PlayMusicNode_t *second)
+{
+    if (first->folderOrder != second->folderOrder) {
+        return first->folderOrder < second->folderOrder;
+    }
+    if (first->trackNumber == 0) {
+        return false;
+    }
+    if (second->trackNumber == 0) {
+        return true;
+    }
+    return first->trackNumber < second->trackNumber;
+}
+
+static void SortTracks(PlayMusicNode_t *nodes, uint32_t trackCount)
+{
+    PlayMusicNode_t node;
+    uint32_t index;
+    uint32_t previousIndex;
+    uint32_t insertIndex;
+    bool sameDirectory;
+    bool comesBefore;
+
+    for (index = 0; index < trackCount; index++) {
+        nodes[index].folderOrder = index;
+        for (previousIndex = 0; previousIndex < index; previousIndex++) {
+            sameDirectory = IsSameDirectory(nodes[previousIndex].path,
+                                            nodes[index].path);
+            if (sameDirectory) {
+                nodes[index].folderOrder = nodes[previousIndex].folderOrder;
+                break;
+            }
+        }
+    }
+
+    for (index = 1; index < trackCount; index++) {
+        node = nodes[index];
+        insertIndex = index;
+        while (insertIndex > 0) {
+            comesBefore = TrackComesBefore(&node, &nodes[insertIndex - 1]);
+            if (!comesBefore) {
+                break;
+            }
+            nodes[insertIndex] = nodes[insertIndex - 1];
+            insertIndex--;
+        }
+        nodes[insertIndex] = node;
+    }
+
+    for (index = 0; index < trackCount; index++) {
+        nodes[index].next = index + 1 < trackCount ? &nodes[index + 1] : NULL;
+    }
 }
 
 static void ReadTrackDuration(FIL *file, FSIZE_t audioOffset,
