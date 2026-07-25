@@ -71,9 +71,12 @@ static void ShowCurrentPage(void)
     if (g_currentPage->fullScreen) {
         lv_obj_set_size(g_currentPage->background, lv_display_get_horizontal_resolution(NULL), lv_display_get_vertical_resolution(NULL));
         lv_obj_align(g_currentPage->background, LV_ALIGN_TOP_LEFT, 0, 0);
+        lv_obj_move_foreground(GetStatusBar());
+        SetStatusBarBackgroundTransparent(true);
     } else {
         lv_obj_set_size(g_currentPage->background, lv_display_get_horizontal_resolution(NULL), lv_display_get_vertical_resolution(NULL) - STATUS_BAR_HEIGHT);
         lv_obj_align(g_currentPage->background, LV_ALIGN_TOP_LEFT, 0, STATUS_BAR_HEIGHT);
+        SetStatusBarBackgroundTransparent(false);
     }
 
     g_currentPage->init();

@@ -11,11 +11,27 @@ static lv_obj_t *g_statusBar;
 static lv_obj_t *g_wifiImage;
 static lv_obj_t *g_loraSignalImage;
 
+lv_obj_t *GetStatusBar(void)
+{
+    return g_statusBar;
+}
+
+void SetStatusBarBackgroundTransparent(bool transparent)
+{
+    if (transparent) {
+        lv_obj_set_style_bg_opa(g_statusBar, LV_OPA_TRANSP, 0);
+    } else {
+        lv_obj_set_style_bg_opa(g_statusBar, LV_OPA_COVER, 0);
+    }
+}
+
 void CreateStatusBar(void)
 {
     g_statusBar = lv_obj_create(lv_screen_active());
     lv_obj_set_size(g_statusBar, lv_display_get_horizontal_resolution(NULL),
                     STATUS_BAR_HEIGHT);
+    lv_obj_set_style_bg_opa(g_statusBar, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(g_statusBar, 0, 0);
 
     g_wifiImage = lv_image_create(g_statusBar);
     lv_image_set_src(g_wifiImage, &img_wifi_disabled);

@@ -9,6 +9,7 @@
 #include "user_utils.h"
 
 typedef struct {
+    lv_obj_t *imageWallpaper;
     lv_obj_t *imageTitle;
     lv_obj_t *buttonLoraChat;
     lv_obj_t *buttonMqttChat;
@@ -26,7 +27,7 @@ Page_t g_homePage = {
     .init = HomePageInit,
     .deinit = HomePageDeinit,
     .msgHandler = HomePageMsgHandler,
-    .fullScreen = false,
+    .fullScreen = true,
 };
 
 static void HomePageInit(void)
@@ -39,8 +40,15 @@ static void HomePageInit(void)
 
     imageReady = UiImageIsReady();
     if (imageReady) {
+        values->imageWallpaper = lv_image_create(GetPageBackground());
+        lv_image_set_src(values->imageWallpaper, &img_wallpaper_01);
+        lv_obj_set_size(values->imageWallpaper,
+                        lv_display_get_horizontal_resolution(NULL),
+                        lv_display_get_vertical_resolution(NULL));
+        lv_obj_align(values->imageWallpaper, LV_ALIGN_CENTER, 0, 0);
+
         values->imageTitle = lv_image_create(GetPageBackground());
-        lv_image_set_src(values->imageTitle, &img_prism_h7_logo_dark);
+        lv_image_set_src(values->imageTitle, &img_prism_h7_logo_dark_trans);
         lv_obj_align(values->imageTitle, LV_ALIGN_TOP_MID, 0, 48);
     } else {
         values->imageTitle = lv_label_create(GetPageBackground());
