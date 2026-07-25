@@ -52,11 +52,11 @@ void DrawImageOnLcd(uint16_t x, uint16_t y, const lv_img_dsc_t *imgDsc)
     SRAM_FREE(colors);
 }
 
-extern const lv_img_dsc_t cipher_node_touch_logo;
+extern const lv_img_dsc_t img_prism_h7_logo_dark;
 
 void DrawBootLogoOnLcd(void)
 {
-    DrawImageOnLcd(64, 160, &cipher_node_touch_logo);
+    DrawImageOnLcd(20, 200, &img_prism_h7_logo_dark);
     SetLcdBackLight(100);
     UserDelay(500);
 }

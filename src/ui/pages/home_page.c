@@ -36,8 +36,8 @@ static void HomePageInit(void)
     lv_obj_set_user_data(GetPageBackground(), values);
 
     values->imageTitle = lv_image_create(GetPageBackground());
-    lv_image_set_src(values->imageTitle, &cipher_node_touch_logo);
-    lv_obj_align(values->imageTitle, LV_ALIGN_TOP_MID, 0, 24);
+    lv_image_set_src(values->imageTitle, &img_prism_h7_logo_dark);
+    lv_obj_align(values->imageTitle, LV_ALIGN_TOP_MID, 0, 48);
 
     values->buttonLoraChat = lv_button_create(GetPageBackground());
     lv_obj_set_size(values->buttonLoraChat, 110, 70);
