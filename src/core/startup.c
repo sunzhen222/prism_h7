@@ -35,6 +35,7 @@
 #include "usb_task.h"
 #include "wireless_task.h"
 #include "ui_task.h"
+#include "ui_image.h"
 #include "user_fs.h"
 #include "user_msg.h"
 
@@ -53,10 +54,11 @@ void Startup(void)
     DfsdmInit();
     FmcInit();
     LcdInit();
+    FlashInit();
+    UiImageInit();
     DrawBootLogoOnLcd();
     I2sInit();
     RngInit();
-    FlashInit();
     FsMount();
     SdInit();
     PsramInit();

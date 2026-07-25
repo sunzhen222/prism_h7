@@ -4,6 +4,7 @@
 
 #include "images_declare.h"
 #include "pages_declare.h"
+#include "ui_image.h"
 #include "user_memory.h"
 #include "user_utils.h"
 
@@ -32,12 +33,21 @@ static void HomePageInit(void)
 {
     HomePageValues_t *values = SRAM_MALLOC(sizeof(HomePageValues_t));
     lv_obj_t *label;
+    bool imageReady;
 
     lv_obj_set_user_data(GetPageBackground(), values);
 
-    values->imageTitle = lv_image_create(GetPageBackground());
-    lv_image_set_src(values->imageTitle, &img_prism_h7_logo_dark);
-    lv_obj_align(values->imageTitle, LV_ALIGN_TOP_MID, 0, 48);
+    imageReady = UiImageIsReady();
+    if (imageReady) {
+        values->imageTitle = lv_image_create(GetPageBackground());
+        lv_image_set_src(values->imageTitle, &img_prism_h7_logo_dark);
+        lv_obj_align(values->imageTitle, LV_ALIGN_TOP_MID, 0, 48);
+    } else {
+        values->imageTitle = lv_label_create(GetPageBackground());
+        lv_label_set_text(values->imageTitle, "image error");
+        lv_obj_set_style_text_color(values->imageTitle, lv_color_hex(0xff0000), 0);
+        lv_obj_align(values->imageTitle, LV_ALIGN_TOP_MID, 0, 48);
+    }
 
     values->buttonLoraChat = lv_button_create(GetPageBackground());
     lv_obj_set_size(values->buttonLoraChat, 110, 70);

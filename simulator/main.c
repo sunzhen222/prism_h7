@@ -18,6 +18,7 @@
 #include "play_music.h"
 #include "status_bar.h"
 #include "ui_font.h"
+#include "ui_image.h"
 
 static SDL_Thread *g_tickThread;
 
@@ -96,6 +97,7 @@ int main(int argc, char *argv[])
     lv_display_set_theme(display, theme);
 
     FlashInit();
+    UiImageInit();
     DeviceSettingsInit();
     LoraChatInit();
     MqttChatInit();

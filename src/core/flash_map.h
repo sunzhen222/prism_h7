@@ -12,12 +12,12 @@
 #define FLASH_ADDR_FONT                     0x00000000
 #define FLASH_SIZE_FONT                     0x400000
 
-//CODE, 4MB
-#define FLASH_ADDR_CODE                     (FLASH_ADDR_FONT + FLASH_SIZE_FONT)
-#define FLASH_SIZE_CODE                     0x400000
+//IMAGES, 4MB
+#define FLASH_ADDR_IMAGES                   (FLASH_ADDR_FONT + FLASH_SIZE_FONT)
+#define FLASH_SIZE_IMAGES                   0x400000
 
 //FATFS, 8MB - 48 * 4KB
-#define FLASH_ADDR_FATFS                    (FLASH_ADDR_CODE + FLASH_SIZE_CODE)
+#define FLASH_ADDR_FATFS                    (FLASH_ADDR_IMAGES + FLASH_SIZE_IMAGES)
 #define FLASH_SIZE_FATFS                    (FATFS_FLASH_SECTOR_SIZE * FATFS_FLASH_SECTOR_COUNT)
 
 //DEVICE SETTINGS, 4KB

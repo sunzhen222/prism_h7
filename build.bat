@@ -59,6 +59,8 @@ del /q update.bin >nul 2>&1
 del /q firmware.ota >nul 2>&1
 del /q font.ota >nul 2>&1
 del /q font.bin >nul 2>&1
+del /q images.ota >nul 2>&1
+del /q images.bin >nul 2>&1
 del /q prism_h7.exe >nul 2>&1
 
 if "%build_simulator%"=="true" (
@@ -130,7 +132,19 @@ if exist prism_h7.bin (
             endlocal
             exit /b 1
         )
-        copy /B /Y "firmware.ota"+"font.ota" "update.bin"
+        python "%SCRIPT_DIR%\src\ui\images\update_images.py" pack "images.bin"
+        if errorlevel 1 (
+            popd
+            endlocal
+            exit /b 1
+        )
+        "%SCRIPT_DIR%\tools\ota_file_maker\OTA_File_Maker_Console.exe" mcu images.bin images.ota 0x90400000 aes
+        if errorlevel 1 (
+            popd
+            endlocal
+            exit /b 1
+        )
+        copy /B /Y "firmware.ota"+"font.ota"+"images.ota" "update.bin"
         if errorlevel 1 (
             popd
             endlocal

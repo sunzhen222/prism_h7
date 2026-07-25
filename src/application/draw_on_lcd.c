@@ -9,6 +9,7 @@
 #include "stdarg.h"
 #include "cmsis_os2.h"
 #include "user_memory.h"
+#include "ui_image.h"
 
 #define TEXT_LINE_GAP               3
 #define DRAW_MAX_STRING_LEN         256
@@ -56,7 +57,15 @@ extern const lv_img_dsc_t img_prism_h7_logo_dark;
 
 void DrawBootLogoOnLcd(void)
 {
-    DrawImageOnLcd(20, 200, &img_prism_h7_logo_dark);
+    bool imageReady;
+
+    imageReady = UiImageIsReady();
+    if (imageReady) {
+        DrawImageOnLcd(20, 200, &img_prism_h7_logo_dark);
+    } else {
+        printf("image package invalid\n");
+        LcdClear(0xf800);
+    }
     SetLcdBackLight(100);
     UserDelay(500);
 }
