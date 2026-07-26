@@ -4,13 +4,14 @@
 #include "lvgl.h"
 
 #define UI_IMAGE_BINARY_VERSION    1
-#define UI_IMAGE_BINARY_TOTAL_SIZE 384220
-#define UI_EXTERNAL_IMAGE_COUNT    3
+#define UI_IMAGE_BINARY_TOTAL_SIZE 430348
+#define UI_EXTERNAL_IMAGE_COUNT    4
 
 extern const lv_image_dsc_t img_back;
 extern const lv_image_dsc_t img_battery;
 extern const lv_image_dsc_t img_lock;
 extern const lv_image_dsc_t img_lora_signal;
+extern const lv_image_dsc_t img_music_cover;
 extern const lv_image_dsc_t img_prism_h7_logo_dark;
 extern const lv_image_dsc_t img_prism_h7_logo_dark_trans;
 extern const lv_image_dsc_t img_settings;

@@ -3,25 +3,17 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "bmp_image.h"
+#include "images_declare.h"
 #include "navigation_bar.h"
 #include "play_music.h"
 #include "status_bar.h"
+#include "ui_image.h"
 #include "user_memory.h"
 #include "user_utils.h"
 
 #define MUSIC_SPECTRUM_BAR_COUNT 40
 #define MUSIC_LIST_TOP           435
 #define MUSIC_LIST_ROW_HEIGHT    54
-#define MUSIC_COVER_WIDTH        124
-#define MUSIC_COVER_HEIGHT       124
-#define MUSIC_COVER_DATA_BYTES   (MUSIC_COVER_WIDTH * MUSIC_COVER_HEIGHT * 3)
-
-#ifdef SIMULATOR
-#define MUSIC_COVER_PATH SIMULATOR_UDISK_DIR "/music_cover.bmp"
-#else
-#define MUSIC_COVER_PATH "1:/music_cover.bmp"
-#endif
 
 typedef struct {
     lv_obj_t *viewport;
@@ -48,7 +40,6 @@ static lv_obj_t *CreateControlButton(lv_obj_t *parent, const char *symbol,
                                      int32_t x);
 static void UpdateTrackDisplay(MusicPageValues_t *values);
 static void UpdatePlaybackDisplay(MusicPageValues_t *values);
-static bool LoadAlbumImage(void);
 static void PlayButtonHandler(lv_event_t *event);
 static void PreviousButtonHandler(lv_event_t *event);
 static void NextButtonHandler(lv_event_t *event);
@@ -66,9 +57,6 @@ Page_t g_musicPage = {
     .msgHandler = MusicPageMsgHandler,
     .fullScreen = false,
 };
-
-static lv_image_dsc_t g_albumImageDsc;
-static uint8_t *g_albumImageData;
 
 static void MusicPageInit(void)
 {
@@ -161,10 +149,10 @@ static void CreatePlayer(MusicPageValues_t *values)
     lv_obj_add_event_cb(values->spectrum, SpectrumDrawHandler,
                         LV_EVENT_DRAW_MAIN, values);
 
-    albumImageReady = LoadAlbumImage();
+    albumImageReady = UiImageIsReady();
     if (albumImageReady) {
         albumImage = lv_image_create(values->spectrum);
-        lv_image_set_src(albumImage, &g_albumImageDsc);
+        lv_image_set_src(albumImage, &img_music_cover);
         lv_obj_center(albumImage);
     }
 
@@ -356,35 +344,6 @@ static void UpdatePlaybackDisplay(MusicPageValues_t *values)
     } else {
         lv_label_set_text(values->playLabel, LV_SYMBOL_PLAY);
     }
-}
-
-static bool LoadAlbumImage(void)
-{
-    bool loaded;
-
-    if (g_albumImageData != NULL) {
-        return true;
-    }
-
-    g_albumImageData = EXT_MALLOC(MUSIC_COVER_DATA_BYTES);
-    loaded = BmpLoadCenteredRgb565A8(MUSIC_COVER_PATH, MUSIC_COVER_WIDTH,
-                                     MUSIC_COVER_HEIGHT,
-                                     g_albumImageData);
-    if (!loaded) {
-        EXT_FREE(g_albumImageData);
-        g_albumImageData = NULL;
-        return false;
-    }
-
-    memset(&g_albumImageDsc, 0, sizeof(g_albumImageDsc));
-    g_albumImageDsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-    g_albumImageDsc.header.cf = LV_COLOR_FORMAT_RGB565A8;
-    g_albumImageDsc.header.w = MUSIC_COVER_WIDTH;
-    g_albumImageDsc.header.h = MUSIC_COVER_HEIGHT;
-    g_albumImageDsc.header.stride = MUSIC_COVER_WIDTH * 2;
-    g_albumImageDsc.data_size = MUSIC_COVER_DATA_BYTES;
-    g_albumImageDsc.data = g_albumImageData;
-    return true;
 }
 
 static void PlayButtonHandler(lv_event_t *event)
