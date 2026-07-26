@@ -7,13 +7,13 @@
 #include "drv_adc.h"
 #include "drv_button.h"
 #include "drv_dcmi.h"
-#include "drv_dfsdm.h"
 #include "drv_fmc.h"
 #include "drv_flash.h"
 #include "drv_gpio.h"
 #include "drv_i2c.h"
 #include "drv_i2s.h"
 #include "drv_lcd.h"
+#include "drv_mic.h"
 #include "drv_psram.h"
 #include "drv_power_switch.h"
 #include "drv_rng.h"
@@ -28,6 +28,7 @@
 #include "lora_chat.h"
 #include "mqtt_chat.h"
 #include "mp3_test.h"
+#include "mic_test.h"
 #include "music_task.h"
 #include "software_version.h"
 #include "sd_test.h"
@@ -51,7 +52,7 @@ void Startup(void)
     PrintSystemInfo();
     I2cInit();
     DcmiInit();
-    DfsdmInit();
+    MicInit();
     FmcInit();
     LcdInit();
     FlashInit();
@@ -72,6 +73,7 @@ void Startup(void)
 
     SdTestInit();
     Mp3TestInit();
+    MicTestInit();
     CreateCmdTask();
     UartStart();
     CreateMusicTask();

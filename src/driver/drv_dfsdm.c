@@ -1,19 +1,43 @@
 #include "drv_dfsdm.h"
 
+#include "cmsis_os2.h"
 #include "main.h"
 #include "user_assert.h"
 
+#define DFSDM_TARGET_CLOCK_FREQ 2400000
+#define DFSDM_OVERSAMPLING      50
+#define DFSDM_ERROR_ARGUMENT    1
+#define DFSDM_ERROR_START       2
+#define DFSDM_ERROR_TIMEOUT     3
+#define DFSDM_ERROR_STOP        4
+#define DFSDM_ERROR_DMA         5
+
 DFSDM_Channel_HandleTypeDef hdfsdm1_channel2;
+
+static DFSDM_Filter_HandleTypeDef g_dfsdmFilter0;
+static DMA_HandleTypeDef g_dfsdmDma;
+static osSemaphoreId_t g_dfsdmSemaphore;
+static volatile bool g_dfsdmError;
+static uint32_t g_dfsdmClockFreq;
+static uint32_t g_dfsdmLastError;
 
 void DfsdmInit(void)
 {
     GPIO_InitTypeDef gpioInit = {0};
     RCC_PeriphCLKInitTypeDef clockInit = {0};
+    uint32_t dfsdmClockSource;
+    uint32_t clockDivider;
+
+    dfsdmClockSource = HAL_RCC_GetPCLK1Freq();
+    clockDivider = (dfsdmClockSource + (DFSDM_TARGET_CLOCK_FREQ / 2)) /
+                   DFSDM_TARGET_CLOCK_FREQ;
+    ASSERT((clockDivider >= 2) && (clockDivider <= 256));
+    g_dfsdmClockFreq = dfsdmClockSource / clockDivider;
 
     hdfsdm1_channel2.Instance = DFSDM1_Channel2;
     hdfsdm1_channel2.Init.OutputClock.Activation = ENABLE;
     hdfsdm1_channel2.Init.OutputClock.Selection = DFSDM_CHANNEL_OUTPUT_CLOCK_SYSTEM;
-    hdfsdm1_channel2.Init.OutputClock.Divider = 2;
+    hdfsdm1_channel2.Init.OutputClock.Divider = clockDivider;
     hdfsdm1_channel2.Init.Input.Multiplexer = DFSDM_CHANNEL_EXTERNAL_INPUTS;
     hdfsdm1_channel2.Init.Input.DataPacking = DFSDM_CHANNEL_STANDARD_MODE;
     hdfsdm1_channel2.Init.Input.Pins = DFSDM_CHANNEL_SAME_CHANNEL_PINS;
@@ -29,6 +53,7 @@ void DfsdmInit(void)
     ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
 
     __HAL_RCC_DFSDM1_CLK_ENABLE();
+    __HAL_RCC_DMA1_CLK_ENABLE();
     __HAL_RCC_GPIOC_CLK_ENABLE();
     __HAL_RCC_GPIOB_CLK_ENABLE();
 
@@ -44,4 +69,113 @@ void DfsdmInit(void)
     HAL_GPIO_Init(GPIOB, &gpioInit);
 
     ASSERT(HAL_DFSDM_ChannelInit(&hdfsdm1_channel2) == HAL_OK);
+
+    g_dfsdmFilter0.Instance = DFSDM1_Filter0;
+    g_dfsdmFilter0.Init.RegularParam.Trigger = DFSDM_FILTER_SW_TRIGGER;
+    g_dfsdmFilter0.Init.RegularParam.FastMode = ENABLE;
+    g_dfsdmFilter0.Init.RegularParam.DmaMode = ENABLE;
+    g_dfsdmFilter0.Init.InjectedParam.Trigger = DFSDM_FILTER_SW_TRIGGER;
+    g_dfsdmFilter0.Init.InjectedParam.ScanMode = DISABLE;
+    g_dfsdmFilter0.Init.InjectedParam.DmaMode = DISABLE;
+    g_dfsdmFilter0.Init.InjectedParam.ExtTrigger = DFSDM_FILTER_EXT_TRIG_TIM1_TRGO;
+    g_dfsdmFilter0.Init.InjectedParam.ExtTriggerEdge = DFSDM_FILTER_EXT_TRIG_RISING_EDGE;
+    g_dfsdmFilter0.Init.FilterParam.SincOrder = DFSDM_FILTER_SINC4_ORDER;
+    g_dfsdmFilter0.Init.FilterParam.Oversampling = DFSDM_OVERSAMPLING;
+    g_dfsdmFilter0.Init.FilterParam.IntOversampling = 1;
+    ASSERT(HAL_DFSDM_FilterInit(&g_dfsdmFilter0) == HAL_OK);
+    ASSERT(HAL_DFSDM_FilterConfigRegChannel(&g_dfsdmFilter0, DFSDM_CHANNEL_2, DFSDM_CONTINUOUS_CONV_ON) == HAL_OK);
+
+    g_dfsdmDma.Instance = DMA1_Stream1;
+    g_dfsdmDma.Init.Request = DMA_REQUEST_DFSDM1_FLT0;
+    g_dfsdmDma.Init.Direction = DMA_PERIPH_TO_MEMORY;
+    g_dfsdmDma.Init.PeriphInc = DMA_PINC_DISABLE;
+    g_dfsdmDma.Init.MemInc = DMA_MINC_ENABLE;
+    g_dfsdmDma.Init.PeriphDataAlignment = DMA_PDATAALIGN_HALFWORD;
+    g_dfsdmDma.Init.MemDataAlignment = DMA_MDATAALIGN_HALFWORD;
+    g_dfsdmDma.Init.Mode = DMA_CIRCULAR;
+    g_dfsdmDma.Init.Priority = DMA_PRIORITY_HIGH;
+    g_dfsdmDma.Init.FIFOMode = DMA_FIFOMODE_DISABLE;
+    ASSERT(HAL_DMA_Init(&g_dfsdmDma) == HAL_OK);
+    __HAL_LINKDMA(&g_dfsdmFilter0, hdmaReg, g_dfsdmDma);
+
+    HAL_NVIC_SetPriority(DMA1_Stream1_IRQn, 5, 0);
+    HAL_NVIC_EnableIRQ(DMA1_Stream1_IRQn);
+
+    g_dfsdmSemaphore = osSemaphoreNew(1, 0, NULL);
+    ASSERT(g_dfsdmSemaphore != NULL);
+}
+
+bool DfsdmCapture(int16_t *samples, uint32_t sampleCount, uint32_t timeoutMs)
+{
+    HAL_StatusTypeDef halStatus;
+    osStatus_t semaphoreStatus;
+
+    if ((samples == NULL) || (sampleCount == 0) ||
+            (((uintptr_t)samples & 31) != 0) ||
+            (((sampleCount * sizeof(int16_t)) & 31) != 0)) {
+        g_dfsdmLastError = DFSDM_ERROR_ARGUMENT;
+        return false;
+    }
+
+    semaphoreStatus = osSemaphoreAcquire(g_dfsdmSemaphore, 0);
+    while (semaphoreStatus == osOK) {
+        semaphoreStatus = osSemaphoreAcquire(g_dfsdmSemaphore, 0);
+    }
+
+    g_dfsdmError = false;
+    g_dfsdmLastError = 0;
+    halStatus = HAL_DFSDM_FilterRegularMsbStart_DMA(&g_dfsdmFilter0, samples, sampleCount);
+    if (halStatus != HAL_OK) {
+        g_dfsdmLastError = DFSDM_ERROR_START;
+        return false;
+    }
+
+    semaphoreStatus = osSemaphoreAcquire(g_dfsdmSemaphore, timeoutMs);
+    halStatus = HAL_DFSDM_FilterRegularStop_DMA(&g_dfsdmFilter0);
+    SCB_InvalidateDCache_by_Addr((uint32_t *)samples, sampleCount * sizeof(int16_t));
+
+    if (g_dfsdmError) {
+        g_dfsdmLastError = DFSDM_ERROR_DMA;
+    } else if (semaphoreStatus != osOK) {
+        g_dfsdmLastError = DFSDM_ERROR_TIMEOUT;
+    } else if (halStatus != HAL_OK) {
+        g_dfsdmLastError = DFSDM_ERROR_STOP;
+    }
+
+    return g_dfsdmLastError == 0;
+}
+
+uint32_t DfsdmGetClockFreq(void)
+{
+    return g_dfsdmClockFreq;
+}
+
+uint32_t DfsdmGetSampleRate(void)
+{
+    return g_dfsdmClockFreq / DFSDM_OVERSAMPLING;
+}
+
+uint32_t DfsdmGetLastError(void)
+{
+    return g_dfsdmLastError;
+}
+
+void DfsdmDmaIrqHandler(void)
+{
+    HAL_DMA_IRQHandler(&g_dfsdmDma);
+}
+
+void HAL_DFSDM_FilterRegConvCpltCallback(DFSDM_Filter_HandleTypeDef *filter)
+{
+    if (filter->Instance == DFSDM1_Filter0) {
+        osSemaphoreRelease(g_dfsdmSemaphore);
+    }
+}
+
+void HAL_DFSDM_FilterErrorCallback(DFSDM_Filter_HandleTypeDef *filter)
+{
+    if (filter->Instance == DFSDM1_Filter0) {
+        g_dfsdmError = true;
+        osSemaphoreRelease(g_dfsdmSemaphore);
+    }
 }
