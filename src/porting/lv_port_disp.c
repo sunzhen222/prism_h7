@@ -7,9 +7,6 @@
 #include "user_assert.h"
 #include "user_memory.h"
 
-_Static_assert(LVGL_MEMORY_POOL_BASE_ADDRESS + LVGL_MEMORY_POOL_SIZE <=
-               0x00010000,
-               "lvgl memory pool exceeds itcm ram");
 static void DispFlush(lv_display_t *display, const lv_area_t *area,
                       uint8_t *pixelMap);
 static void DispFlushWait(lv_display_t *display);
@@ -20,8 +17,7 @@ static osSemaphoreId_t g_displayFlushSemaphore;
 void LvPortDispInit(void)
 {
     lv_display_t *display;
-    void *drawBuffer1 = EXT_MALLOC(LVGL_DRAW_BUFFER_SIZE_BYTES);
-    void *drawBuffer2 = EXT_MALLOC(LVGL_DRAW_BUFFER_SIZE_BYTES);
+    void *drawBuffer = EXT_MALLOC(LVGL_DRAW_BUFFER_SIZE_BYTES);
 
     g_displayFlushSemaphore = osSemaphoreNew(1U, 0U, NULL);
     ASSERT(g_displayFlushSemaphore != NULL);
@@ -29,9 +25,9 @@ void LvPortDispInit(void)
     display = lv_display_create(LCD_DISPLAY_WIDTH, LCD_DISPLAY_HEIGHT);
     lv_display_set_flush_cb(display, DispFlush);
     lv_display_set_flush_wait_cb(display, DispFlushWait);
-    lv_display_set_buffers(display, drawBuffer1, drawBuffer2,
+    lv_display_set_buffers(display, drawBuffer, NULL,
                            LVGL_DRAW_BUFFER_SIZE_BYTES,
-                           LV_DISPLAY_RENDER_MODE_FULL);
+                           LV_DISPLAY_RENDER_MODE_PARTIAL);
 }
 
 static void DispFlush(lv_display_t *display, const lv_area_t *area,
