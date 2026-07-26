@@ -6,13 +6,21 @@
 #include <string.h>
 
 #include "drv_sd.h"
+#include "stm32h7xx_hal.h"
 #include "test_cmd.h"
 #include "user_fs.h"
 #include "user_memory.h"
 
+#define SD_READ_PERF_CHUNK_BLOCKS 32
+#define SD_READ_PERF_TOTAL_BLOCKS (16 * 1024)
+
+__attribute__((section(".axi_ram"), aligned(32)))
+static uint8_t g_sdReadPerfBuffer[SD_READ_PERF_CHUNK_BLOCKS * SD_BLOCK_SIZE];
+
 static void SdTestFunc(int argc, char *argv[]);
 static void SdPrintStatus(void);
 static void SdReadTest(void);
+static void SdReadPerfTest(void);
 
 void SdTestInit(void)
 {
@@ -23,6 +31,7 @@ static void SdTestFunc(int argc, char *argv[])
 {
     bool statusCommand = false;
     bool readCommand = false;
+    bool readPerfCommand = false;
     bool listCommand = false;
     int compareResult;
 
@@ -36,16 +45,23 @@ static void SdTestFunc(int argc, char *argv[])
         readCommand = compareResult == 0;
         compareResult = strcmp(argv[1], "test");
         readCommand = readCommand && (compareResult == 0);
+
+        compareResult = strcmp(argv[0], "read");
+        readPerfCommand = compareResult == 0;
+        compareResult = strcmp(argv[1], "perf");
+        readPerfCommand = readPerfCommand && (compareResult == 0);
     }
 
     if (statusCommand) {
         SdPrintStatus();
     } else if (readCommand) {
         SdReadTest();
+    } else if (readPerfCommand) {
+        SdReadPerfTest();
     } else if (listCommand) {
         FsSdListRoot();
     } else {
-        printf("usage: #sd: status | read test | ls\n");
+        printf("usage: #sd: status | read test | read perf | ls\n");
     }
 }
 
@@ -91,4 +107,56 @@ static void SdReadTest(void)
     }
     printf("\nsd read test passed\n");
     SRAM_FREE(blockData);
+}
+
+static void SdReadPerfTest(void)
+{
+    uint32_t blockAddress;
+    uint32_t blockCount;
+    uint32_t cardBlockCount;
+    uint32_t currentBlockCount;
+    uint32_t elapsed;
+    uint32_t speedKib;
+    uint32_t startTick;
+    uint32_t totalKib;
+    bool readOk;
+    bool ready;
+
+    ready = SdIsReady();
+    if (!ready) {
+        printf("sd read perf failed: card not ready\n");
+        return;
+    }
+
+    cardBlockCount = SdBlockCount();
+    blockCount = SD_READ_PERF_TOTAL_BLOCKS;
+    if (blockCount > cardBlockCount) {
+        blockCount = cardBlockCount;
+    }
+    if (blockCount == 0) {
+        printf("sd read perf failed: card capacity invalid\n");
+        return;
+    }
+    printf("sd read perf begin: blocks=%lu chunk=%u\n", (unsigned long)blockCount, SD_READ_PERF_CHUNK_BLOCKS);
+    startTick = HAL_GetTick();
+    for (blockAddress = 0; blockAddress < blockCount; blockAddress += currentBlockCount) {
+        currentBlockCount = blockCount - blockAddress;
+        if (currentBlockCount > SD_READ_PERF_CHUNK_BLOCKS) {
+            currentBlockCount = SD_READ_PERF_CHUNK_BLOCKS;
+        }
+        readOk = SdReadBlocks(g_sdReadPerfBuffer, blockAddress, currentBlockCount);
+        if (!readOk) {
+            elapsed = HAL_GetTick() - startTick;
+            printf("sd read perf failed: block=%lu elapsed_ms=%lu\n", (unsigned long)blockAddress, (unsigned long)elapsed);
+            return;
+        }
+    }
+    elapsed = HAL_GetTick() - startTick;
+    totalKib = (blockCount * SD_BLOCK_SIZE) / 1024;
+    if (elapsed == 0) {
+        speedKib = 0;
+    } else {
+        speedKib = (uint32_t)(((uint64_t)totalKib * 1000) / elapsed);
+    }
+    printf("sd read perf passed: size_kib=%lu elapsed_ms=%lu speed_kib_s=%lu\n", (unsigned long)totalKib, (unsigned long)elapsed, (unsigned long)speedKib);
 }

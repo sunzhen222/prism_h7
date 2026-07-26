@@ -49,6 +49,7 @@ extern "C" {
 
 #define MSC_MAX_FS_PACKET            0x40U
 #define MSC_MAX_HS_PACKET            0x200U
+#define MSC_MAX_LUN_COUNT            2
 
 #define BOT_GET_MAX_LUN              0xFE
 #define BOT_RESET                    0xFF
@@ -96,10 +97,10 @@ typedef struct {
     USBD_SCSI_SenseTypeDef   scsi_sense [SENSE_LIST_DEEPTH];
     uint8_t                  scsi_sense_head;
     uint8_t                  scsi_sense_tail;
-    uint8_t                  scsi_medium_state;
+    uint8_t                  scsi_medium_state[MSC_MAX_LUN_COUNT];
 
-    uint16_t                 scsi_blk_size;
-    uint32_t                 scsi_blk_nbr;
+    uint16_t                 scsi_blk_size[MSC_MAX_LUN_COUNT];
+    uint32_t                 scsi_blk_nbr[MSC_MAX_LUN_COUNT];
 
     uint32_t                 scsi_blk_addr;
     uint32_t                 scsi_blk_len;

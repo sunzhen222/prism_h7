@@ -97,7 +97,10 @@ static void MSC_BOT_Abort(USBD_HandleTypeDef *pdev);
   */
 void MSC_BOT_Init(USBD_HandleTypeDef *pdev)
 {
+    USBD_StorageTypeDef *storage;
     USBD_MSC_BOT_HandleTypeDef *hmsc = (USBD_MSC_BOT_HandleTypeDef *)pdev->pClassDataCmsit[pdev->classId];
+    int8_t maxLun;
+    uint8_t lun;
 
 #ifdef USE_USBD_COMPOSITE
     /* Get the Endpoints addresses allocated for this class instance */
@@ -114,9 +117,16 @@ void MSC_BOT_Init(USBD_HandleTypeDef *pdev)
 
     hmsc->scsi_sense_tail = 0U;
     hmsc->scsi_sense_head = 0U;
-    hmsc->scsi_medium_state = SCSI_MEDIUM_UNLOCKED;
-
-    ((USBD_StorageTypeDef *)pdev->pUserData[pdev->classId])->Init(0U);
+    storage = (USBD_StorageTypeDef *)pdev->pUserData[pdev->classId];
+    maxLun = storage->GetMaxLun();
+    if ((maxLun < 0) || (maxLun >= MSC_MAX_LUN_COUNT)) {
+        maxLun = 0;
+    }
+    hmsc->max_lun = (uint32_t)maxLun;
+    for (lun = 0; lun <= (uint8_t)maxLun; lun++) {
+        hmsc->scsi_medium_state[lun] = SCSI_MEDIUM_UNLOCKED;
+        storage->Init(lun);
+    }
 
     (void)USBD_LL_FlushEP(pdev, MSCOutEpAdd);
     (void)USBD_LL_FlushEP(pdev, MSCInEpAdd);
@@ -263,7 +273,7 @@ static void  MSC_BOT_CBW_Decode(USBD_HandleTypeDef *pdev)
 
     if ((USBD_LL_GetRxDataSize(pdev, MSCOutEpAdd) != USBD_BOT_CBW_LENGTH) ||
             (hmsc->cbw.dSignature != USBD_BOT_CBW_SIGNATURE) ||
-            (hmsc->cbw.bLUN > 1U) || (hmsc->cbw.bCBLength < 1U) ||
+            (hmsc->cbw.bLUN > hmsc->max_lun) || (hmsc->cbw.bCBLength < 1U) ||
             (hmsc->cbw.bCBLength > 16U)) {
         SCSI_SenseCode(pdev, hmsc->cbw.bLUN, ILLEGAL_REQUEST, INVALID_CDB);
 

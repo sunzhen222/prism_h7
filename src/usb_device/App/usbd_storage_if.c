@@ -4,21 +4,22 @@
 
 #include "ff.h"
 #include "diskio.h"
+#include "drv_sd.h"
 #include "flash_map.h"
 #include "usb_task.h"
 
-#define STORAGE_LUN_COUNT 1U
-#define STORAGE_DRIVE     0U
+#define STORAGE_LUN_COUNT          2
+#define STORAGE_FLASH_LUN          0
+#define STORAGE_SD_LUN             1
+#define STORAGE_FLASH_DRIVE        0
+#define STORAGE_SD_SYNC_TIMEOUT_MS 5000
 
 static int8_t StorageInit(uint8_t lun);
-static int8_t StorageGetCapacity(uint8_t lun, uint32_t *blockCount,
-                                 uint16_t *blockSize);
+static int8_t StorageGetCapacity(uint8_t lun, uint32_t *blockCount, uint16_t *blockSize);
 static int8_t StorageIsReady(uint8_t lun);
 static int8_t StorageIsWriteProtected(uint8_t lun);
-static int8_t StorageRead(uint8_t lun, uint8_t *buffer, uint32_t blockAddress,
-                          uint16_t blockCount);
-static int8_t StorageWrite(uint8_t lun, uint8_t *buffer, uint32_t blockAddress,
-                           uint16_t blockCount);
+static int8_t StorageRead(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, uint16_t blockCount);
+static int8_t StorageWrite(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, uint16_t blockCount);
 static int8_t StorageSync(uint8_t lun);
 static int8_t StorageGetMaxLun(void);
 
@@ -30,6 +31,13 @@ static const uint8_t g_storageInquiryData[] = {
     'P', 'R', 'I', 'S', 'M', ' ', ' ', ' ',
     'F', 'l', 'a', 's', 'h', ' ', 'D', 'i',
     's', 'k', ' ', ' ', ' ', ' ', ' ', ' ',
+    '1', '.', '0', '0',
+
+    0x00, 0x80, 0x02, 0x02, STANDARD_INQUIRY_DATA_LEN - 5,
+    0x00, 0x00, 0x00,
+    'P', 'R', 'I', 'S', 'M', ' ', ' ', ' ',
+    'S', 'D', ' ', 'C', 'a', 'r', 'd', ' ',
+    'R', 'e', 'a', 'd', 'e', 'r', ' ', ' ',
     '1', '.', '0', '0',
 };
 
@@ -47,31 +55,59 @@ USBD_StorageTypeDef USBD_Storage_Interface_fops_HS = {
 
 static int8_t StorageInit(uint8_t lun)
 {
-    if (lun >= STORAGE_LUN_COUNT) {
-        return USBD_FAIL;
+    DSTATUS diskStatus;
+    bool ready;
+
+    if (lun == STORAGE_FLASH_LUN) {
+        diskStatus = disk_initialize(STORAGE_FLASH_DRIVE);
+        return (diskStatus == 0) ? USBD_OK : USBD_FAIL;
     }
-    return (disk_initialize(STORAGE_DRIVE) == 0U) ? USBD_OK : USBD_FAIL;
+    if (lun == STORAGE_SD_LUN) {
+        ready = SdIsReady();
+        return ready ? USBD_OK : USBD_FAIL;
+    }
+    return USBD_FAIL;
 }
 
-static int8_t StorageGetCapacity(uint8_t lun, uint32_t *blockCount,
-                                 uint16_t *blockSize)
+static int8_t StorageGetCapacity(uint8_t lun, uint32_t *blockCount, uint16_t *blockSize)
 {
-    if ((lun >= STORAGE_LUN_COUNT) || (blockCount == NULL) ||
-            (blockSize == NULL)) {
+    uint32_t sdBlockCount;
+
+    if ((blockCount == NULL) || (blockSize == NULL)) {
         return USBD_FAIL;
     }
 
-    *blockCount = FATFS_FLASH_SECTOR_COUNT;
-    *blockSize = FATFS_FLASH_SECTOR_SIZE;
-    return USBD_OK;
+    if (lun == STORAGE_FLASH_LUN) {
+        *blockCount = FATFS_FLASH_SECTOR_COUNT;
+        *blockSize = FATFS_FLASH_SECTOR_SIZE;
+        return USBD_OK;
+    }
+    if (lun == STORAGE_SD_LUN) {
+        sdBlockCount = SdBlockCount();
+        if (sdBlockCount == 0) {
+            return USBD_FAIL;
+        }
+        *blockCount = sdBlockCount;
+        *blockSize = SD_BLOCK_SIZE;
+        return USBD_OK;
+    }
+    return USBD_FAIL;
 }
 
 static int8_t StorageIsReady(uint8_t lun)
 {
-    if (lun >= STORAGE_LUN_COUNT) {
-        return USBD_FAIL;
+    DSTATUS diskStatus;
+    bool ready;
+
+    if (lun == STORAGE_FLASH_LUN) {
+        diskStatus = disk_status(STORAGE_FLASH_DRIVE);
+        return (diskStatus == 0) ? USBD_OK : USBD_FAIL;
     }
-    return (disk_status(STORAGE_DRIVE) == 0U) ? USBD_OK : USBD_FAIL;
+    if (lun == STORAGE_SD_LUN) {
+        ready = SdIsReady();
+        return ready ? USBD_OK : USBD_FAIL;
+    }
+    return USBD_FAIL;
 }
 
 static int8_t StorageIsWriteProtected(uint8_t lun)
@@ -79,57 +115,76 @@ static int8_t StorageIsWriteProtected(uint8_t lun)
     return (lun < STORAGE_LUN_COUNT) ? USBD_OK : USBD_FAIL;
 }
 
-static int8_t StorageRead(uint8_t lun, uint8_t *buffer, uint32_t blockAddress,
-                          uint16_t blockCount)
+static int8_t StorageRead(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, uint16_t blockCount)
 {
-    if ((lun >= STORAGE_LUN_COUNT) || (buffer == NULL)) {
+    DRESULT diskResult;
+    bool readOk;
+
+    if (buffer == NULL) {
         return USBD_FAIL;
     }
-    return (disk_read(STORAGE_DRIVE, buffer, blockAddress, blockCount) == RES_OK) ?
-           USBD_OK : USBD_FAIL;
+
+    if (lun == STORAGE_FLASH_LUN) {
+        diskResult = disk_read(STORAGE_FLASH_DRIVE, buffer, blockAddress, blockCount);
+        return (diskResult == RES_OK) ? USBD_OK : USBD_FAIL;
+    }
+    if (lun == STORAGE_SD_LUN) {
+        readOk = SdReadBlocks(buffer, blockAddress, blockCount);
+        return readOk ? USBD_OK : USBD_FAIL;
+    }
+    return USBD_FAIL;
 }
 
-static int8_t StorageWrite(uint8_t lun, uint8_t *buffer,
-                           uint32_t blockAddress, uint16_t blockCount)
+static int8_t StorageWrite(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, uint16_t blockCount)
 {
-    DRESULT result;
+    DRESULT diskResult;
+    bool writeOk;
 
-    if ((lun >= STORAGE_LUN_COUNT) || (buffer == NULL)) {
+    if (buffer == NULL) {
         return USBD_FAIL;
     }
 
-    UsbMscStorageWriteStarted();
-    result = disk_write(STORAGE_DRIVE, buffer, blockAddress, blockCount);
-    if (result != RES_OK) {
-        return USBD_FAIL;
+    if (lun == STORAGE_FLASH_LUN) {
+        UsbMscStorageWriteStarted();
+        diskResult = disk_write(STORAGE_FLASH_DRIVE, buffer, blockAddress, blockCount);
+        if (diskResult != RES_OK) {
+            return USBD_FAIL;
+        }
+        g_storageDirty = true;
+        UsbMscStorageWriteCompleted();
+        return USBD_OK;
     }
-
-    g_storageDirty = true;
-    UsbMscStorageWriteCompleted();
-    return USBD_OK;
+    if (lun == STORAGE_SD_LUN) {
+        writeOk = SdWriteBlocks(buffer, blockAddress, blockCount);
+        return writeOk ? USBD_OK : USBD_FAIL;
+    }
+    return USBD_FAIL;
 }
 
 static int8_t StorageSync(uint8_t lun)
 {
-    DRESULT result;
+    DRESULT diskResult;
+    bool syncOk;
 
-    if (lun >= STORAGE_LUN_COUNT) {
-        return USBD_FAIL;
+    if (lun == STORAGE_FLASH_LUN) {
+        diskResult = disk_ioctl(STORAGE_FLASH_DRIVE, CTRL_SYNC, NULL);
+        if (diskResult != RES_OK) {
+            return USBD_FAIL;
+        }
+        if (g_storageDirty) {
+            g_storageDirty = false;
+            UsbMscStorageSyncCompleted();
+        }
+        return USBD_OK;
     }
-
-    result = disk_ioctl(STORAGE_DRIVE, CTRL_SYNC, NULL);
-    if (result != RES_OK) {
-        return USBD_FAIL;
+    if (lun == STORAGE_SD_LUN) {
+        syncOk = SdSync(STORAGE_SD_SYNC_TIMEOUT_MS);
+        return syncOk ? USBD_OK : USBD_FAIL;
     }
-
-    if (g_storageDirty) {
-        g_storageDirty = false;
-        UsbMscStorageSyncCompleted();
-    }
-    return USBD_OK;
+    return USBD_FAIL;
 }
 
 static int8_t StorageGetMaxLun(void)
 {
-    return STORAGE_LUN_COUNT - 1U;
+    return STORAGE_LUN_COUNT - 1;
 }
