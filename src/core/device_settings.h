@@ -4,6 +4,12 @@
 #include "stdint.h"
 #include "stdbool.h"
 
+typedef enum {
+    DEVICE_THEME_AURORA_GLASS = 0,
+    DEVICE_THEME_PEARL_LIQUID_GLASS,
+    DEVICE_THEME_COUNT,
+} DeviceTheme_t;
+
 void DeviceSettingsInit(void);
 void SaveDeviceSettings(void);
 
@@ -66,6 +72,9 @@ void DeviceSettingsSetLockScreenTime(uint32_t lockScreenTime);
 
 bool DeviceSettingsGetTouchWakeupEnabled(void);
 void DeviceSettingsSetTouchWakeupEnabled(bool enabled);
+
+DeviceTheme_t DeviceSettingsGetTheme(void);
+void DeviceSettingsSetTheme(DeviceTheme_t theme);
 
 void PrintDeviceSettings(void);
 

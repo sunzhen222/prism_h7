@@ -36,6 +36,7 @@
 #define KEY_MQTT_PUBLISH_TIMEOUT_MS         "mqtt_publish_timeout_ms"
 #define KEY_LOCK_SCREEN_TIME                "lock_screen_time"
 #define KEY_TOUCH_WAKEUP_ENABLED            "touch_wakeup_enabled"
+#define KEY_THEME                           "theme"
 
 #define DEFAULT_BRIGHTNESS                  100
 #define DEFAULT_LORA_CHAT_AVATAR_COLOR      0x2FB35A
@@ -57,6 +58,7 @@
 #define DEFAULT_MQTT_PUBLISH_TIMEOUT_MS     5000
 #define DEFAULT_LOCK_SCREEN_TIME            60
 #define DEFAULT_TOUCH_WAKEUP_ENABLED        true
+#define DEFAULT_THEME                       DEVICE_THEME_AURORA_GLASS
 
 typedef struct {
     uint32_t brightness;
@@ -79,6 +81,7 @@ typedef struct {
     uint32_t mqttPublishTimeoutMs;
     uint32_t lockScreenTime;
     bool touchWakeupEnabled;
+    DeviceTheme_t theme;
 } DeviceSettings_t;
 
 static void SaveDeviceSettingsSync(void);
@@ -338,6 +341,20 @@ void DeviceSettingsSetTouchWakeupEnabled(bool enabled)
     g_deviceSettings.touchWakeupEnabled = enabled;
 }
 
+DeviceTheme_t DeviceSettingsGetTheme(void)
+{
+    return g_deviceSettings.theme;
+}
+
+void DeviceSettingsSetTheme(DeviceTheme_t theme)
+{
+    if (theme >= DEVICE_THEME_COUNT) {
+        return;
+    }
+
+    g_deviceSettings.theme = theme;
+}
+
 void SaveDeviceSettings(void)
 {
     SaveDeviceSettingsSync();
@@ -429,6 +446,10 @@ static bool GetDeviceSettingsFromJsonString(const char *string)
         g_deviceSettings.mqttPublishTimeoutMs = GetIntValue(rootJson, KEY_MQTT_PUBLISH_TIMEOUT_MS, DEFAULT_MQTT_PUBLISH_TIMEOUT_MS);
         g_deviceSettings.lockScreenTime = GetIntValue(rootJson, KEY_LOCK_SCREEN_TIME, DEFAULT_LOCK_SCREEN_TIME);
         g_deviceSettings.touchWakeupEnabled = GetBoolValue(rootJson, KEY_TOUCH_WAKEUP_ENABLED, DEFAULT_TOUCH_WAKEUP_ENABLED);
+        g_deviceSettings.theme = GetIntValue(rootJson, KEY_THEME, DEFAULT_THEME);
+        if (g_deviceSettings.theme >= DEVICE_THEME_COUNT) {
+            g_deviceSettings.theme = DEFAULT_THEME;
+        }
     } while (0);
     cJSON_Delete(rootJson);
 
@@ -463,6 +484,7 @@ static char *GetJsonStringFromDeviceSettings(void)
     cJSON_AddItemToObject(rootJson, KEY_MQTT_PUBLISH_TIMEOUT_MS, cJSON_CreateNumber(g_deviceSettings.mqttPublishTimeoutMs));
     cJSON_AddItemToObject(rootJson, KEY_LOCK_SCREEN_TIME, cJSON_CreateNumber(g_deviceSettings.lockScreenTime));
     cJSON_AddItemToObject(rootJson, KEY_TOUCH_WAKEUP_ENABLED, cJSON_CreateBool(g_deviceSettings.touchWakeupEnabled));
+    cJSON_AddItemToObject(rootJson, KEY_THEME, cJSON_CreateNumber(g_deviceSettings.theme));
     retStr = cJSON_Print(rootJson);
     RemoveFormatChar(retStr);
     cJSON_Delete(rootJson);
@@ -494,6 +516,7 @@ static void SetDefaultDeviceSettings(void)
     g_deviceSettings.mqttPublishTimeoutMs = DEFAULT_MQTT_PUBLISH_TIMEOUT_MS;
     g_deviceSettings.lockScreenTime = DEFAULT_LOCK_SCREEN_TIME;
     g_deviceSettings.touchWakeupEnabled = DEFAULT_TOUCH_WAKEUP_ENABLED;
+    g_deviceSettings.theme = DEFAULT_THEME;
 }
 
 static void CopyStringValue(char *dst, size_t dstSize, const char *src)
