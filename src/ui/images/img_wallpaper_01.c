@@ -22,7 +22,7 @@
 #define LV_ATTRIBUTE_IMG_WALLPAPER_01
 #endif
 
-/* nor image offset: 0x0012d90c */
+/* nor image offset: 0x00112fcc */
 #ifdef SIMULATOR
 static const
 LV_ATTRIBUTE_MEM_ALIGN LV_ATTRIBUTE_LARGE_CONST LV_ATTRIBUTE_IMG_WALLPAPER_01
@@ -526,7 +526,7 @@ const lv_image_dsc_t img_wallpaper_01 = {
 #ifdef SIMULATOR
     .data = img_wallpaper_01_map,
 #else
-    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x0012d90c),
+    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x00112fcc),
 #endif
     .reserved = NULL,
 };

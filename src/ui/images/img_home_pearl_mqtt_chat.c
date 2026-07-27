@@ -22,7 +22,7 @@
 #define LV_ATTRIBUTE_IMG_HOME_PEARL_MQTT_CHAT
 #endif
 
-/* nor image offset: 0x0009c014 */
+/* nor image offset: 0x000816d4 */
 #ifdef SIMULATOR
 static const
 LV_ATTRIBUTE_MEM_ALIGN LV_ATTRIBUTE_LARGE_CONST LV_ATTRIBUTE_IMG_HOME_PEARL_MQTT_CHAT
@@ -190,7 +190,7 @@ const lv_image_dsc_t img_home_pearl_mqtt_chat = {
 #ifdef SIMULATOR
     .data = img_home_pearl_mqtt_chat_map,
 #else
-    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x0009c014),
+    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x000816d4),
 #endif
     .reserved = NULL,
 };

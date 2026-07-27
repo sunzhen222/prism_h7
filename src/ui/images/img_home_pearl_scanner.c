@@ -22,7 +22,7 @@
 #define LV_ATTRIBUTE_IMG_HOME_PEARL_SCANNER
 #endif
 
-/* nor image offset: 0x000b0414 */
+/* nor image offset: 0x00095ad4 */
 #ifdef SIMULATOR
 static const
 LV_ATTRIBUTE_MEM_ALIGN LV_ATTRIBUTE_LARGE_CONST LV_ATTRIBUTE_IMG_HOME_PEARL_SCANNER
@@ -190,7 +190,7 @@ const lv_image_dsc_t img_home_pearl_scanner = {
 #ifdef SIMULATOR
     .data = img_home_pearl_scanner_map,
 #else
-    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x000b0414),
+    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x00095ad4),
 #endif
     .reserved = NULL,
 };

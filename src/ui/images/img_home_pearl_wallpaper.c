@@ -22,7 +22,7 @@
 #define LV_ATTRIBUTE_IMG_HOME_PEARL_WALLPAPER
 #endif
 
-/* nor image offset: 0x000c4814 */
+/* nor image offset: 0x000a9ed4 */
 #ifdef SIMULATOR
 static const
 LV_ATTRIBUTE_MEM_ALIGN LV_ATTRIBUTE_LARGE_CONST LV_ATTRIBUTE_IMG_HOME_PEARL_WALLPAPER
@@ -526,7 +526,7 @@ const lv_image_dsc_t img_home_pearl_wallpaper = {
 #ifdef SIMULATOR
     .data = img_home_pearl_wallpaper_map,
 #else
-    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x000c4814),
+    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x000a9ed4),
 #endif
     .reserved = NULL,
 };

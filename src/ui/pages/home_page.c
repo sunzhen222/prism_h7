@@ -28,12 +28,6 @@ typedef struct {
     lv_obj_t *buttons[HOME_APP_COUNT];
 } HomePageValues_t;
 
-typedef struct {
-    int32_t xOffset;
-    int32_t yOffset;
-    uint32_t scale;
-} HomeIconLayout_t;
-
 static void HomePageInit(void);
 static void HomePageDeinit(void);
 static void HomePageMsgHandler(uint32_t code, void *data, uint32_t dataLen);
@@ -82,31 +76,6 @@ static const lv_image_dsc_t *g_homeAppImages[DEVICE_THEME_COUNT][HOME_APP_COUNT]
 static const lv_image_dsc_t *g_homeWallpapers[DEVICE_THEME_COUNT] = {
     &img_home_aurora_wallpaper,
     &img_home_pearl_wallpaper,
-};
-
-static const HomeIconLayout_t g_homeIconLayouts[DEVICE_THEME_COUNT][HOME_APP_COUNT] = {
-    {
-        {0, 0, 256},
-        {1, 0, 256},
-        {9, -6, 256},
-        {-9, 2, 256},
-        {-1, 2, 256},
-        {9, 2, 256},
-        {-9, 10, 256},
-        {-1, 10, 256},
-        {9, 10, 256},
-    },
-    {
-        {-5, -6, 256},
-        {0, -6, 256},
-        {5, -6, 256},
-        {-4, 0, 256},
-        {0, 0, 256},
-        {5, 0, 256},
-        {-4, 7, 256},
-        {0, 7, 256},
-        {5, 6, 256},
-    },
 };
 
 Page_t g_homePage = {
@@ -200,9 +169,8 @@ static void CreateHomeTitle(DeviceTheme_t theme)
 
 static void CreateHomeApps(HomePageValues_t *values, DeviceTheme_t theme)
 {
-    static const int32_t columnPositions[] = {56, 160, 264};
-    static const int32_t rowPositions[] = {108, 218, 328};
-    const HomeIconLayout_t *layout;
+    static const int32_t columnPositions[] = {24, 124, 224};
+    static const int32_t rowPositions[] = {124, 234, 344};
     lv_obj_t *label;
     uint32_t row;
     uint32_t column;
@@ -210,11 +178,9 @@ static void CreateHomeApps(HomePageValues_t *values, DeviceTheme_t theme)
     for (HomeApp_t app = HOME_APP_LORA_CHAT; app < HOME_APP_COUNT; app++) {
         row = app / 3;
         column = app % 3;
-        layout = &g_homeIconLayouts[theme][app];
         values->buttons[app] = lv_image_create(GetPageBackground());
         lv_image_set_src(values->buttons[app], g_homeAppImages[theme][app]);
-        lv_image_set_scale(values->buttons[app], layout->scale);
-        lv_obj_align(values->buttons[app], LV_ALIGN_TOP_LEFT, columnPositions[column] - 48 + layout->xOffset, rowPositions[row] + layout->yOffset);
+        lv_obj_align(values->buttons[app], LV_ALIGN_TOP_LEFT, columnPositions[column], rowPositions[row]);
         lv_obj_add_flag(values->buttons[app], LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_opa(values->buttons[app], LV_OPA_50, LV_STATE_PRESSED);
         lv_obj_add_event_cb(values->buttons[app], HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
@@ -227,7 +193,7 @@ static void CreateHomeApps(HomePageValues_t *values, DeviceTheme_t theme)
         } else {
             lv_obj_set_style_text_color(label, lv_color_hex(0x101820), 0);
         }
-        lv_obj_align_to(label, values->buttons[app], LV_ALIGN_OUT_BOTTOM_MID, 0, -4);
+        lv_obj_align_to(label, values->buttons[app], LV_ALIGN_OUT_BOTTOM_MID, 0, 5);
     }
 }
 

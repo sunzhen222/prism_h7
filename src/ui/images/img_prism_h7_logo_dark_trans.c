@@ -22,7 +22,7 @@
 #define LV_ATTRIBUTE_IMG_PRISM_H7_LOGO_DARK_TRANS
 #endif
 
-/* nor image offset: 0x00122494 */
+/* nor image offset: 0x00107b54 */
 #ifdef SIMULATOR
 static const
 LV_ATTRIBUTE_MEM_ALIGN LV_ATTRIBUTE_LARGE_CONST LV_ATTRIBUTE_IMG_PRISM_H7_LOGO_DARK_TRANS
@@ -129,7 +129,7 @@ const lv_image_dsc_t img_prism_h7_logo_dark_trans = {
 #ifdef SIMULATOR
     .data = img_prism_h7_logo_dark_trans_map,
 #else
-    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x00122494),
+    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x00107b54),
 #endif
     .reserved = NULL,
 };
