@@ -30,6 +30,7 @@ extern const lv_image_dsc_t img_lora_signal;
 extern const lv_image_dsc_t img_music_cover;
 extern const lv_image_dsc_t img_prism_h7_logo_dark;
 extern const lv_image_dsc_t img_prism_h7_logo_dark_trans;
+extern const lv_image_dsc_t img_prism_h7_logo_light_trans;
 extern const lv_image_dsc_t img_settings;
 extern const lv_image_dsc_t img_tile_left;
 extern const lv_image_dsc_t img_tile_right;

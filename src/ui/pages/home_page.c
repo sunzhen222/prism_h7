@@ -158,11 +158,15 @@ static void HomePageButtonEventHandler(lv_event_t *event)
 static void CreateHomeTitle(DeviceTheme_t theme)
 {
     lv_obj_t *title = lv_image_create(GetPageBackground());
-
-    lv_image_set_src(title, &img_prism_h7_logo_dark_trans);
-    if (theme == DEVICE_THEME_PEARL_LIQUID_GLASS) {
-        lv_obj_set_style_image_recolor(title, lv_color_hex(0x18202a), 0);
-        lv_obj_set_style_image_recolor_opa(title, LV_OPA_COVER, 0);
+    switch (theme) {
+    case DEVICE_THEME_AURORA_GLASS:
+        lv_image_set_src(title, &img_prism_h7_logo_dark_trans);
+        break;
+    case DEVICE_THEME_PEARL_LIQUID_GLASS:
+        lv_image_set_src(title, &img_prism_h7_logo_light_trans);
+        break;
+    default:
+        break;
     }
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 46);
 }
