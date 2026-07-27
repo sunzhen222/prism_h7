@@ -4,7 +4,7 @@
 #include "lvgl.h"
 
 #define UI_IMAGE_BINARY_VERSION    1
-#define UI_IMAGE_BINARY_TOTAL_SIZE 1433548
+#define UI_IMAGE_BINARY_TOTAL_SIZE 1324684
 #define UI_EXTERNAL_IMAGE_COUNT    24
 
 extern const lv_image_dsc_t img_back;
