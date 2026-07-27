@@ -4,6 +4,7 @@
 extern Page_t g_homePage;
 extern Page_t g_systemPage;
 extern Page_t g_lcdSettingsPage;
+extern Page_t g_volumeSettingsPage;
 extern Page_t g_themeSettingsPage;
 extern Page_t g_aboutPage;
 extern Page_t g_loraChatPage;

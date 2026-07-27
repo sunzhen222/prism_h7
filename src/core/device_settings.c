@@ -17,6 +17,7 @@
 #define KEY_VERSION                         "version"
 
 #define KEY_BRIGHTNESS                      "brightness"
+#define KEY_VOLUME                          "volume"
 #define KEY_LORA_CHAT_AVATAR_COLOR          "lora_chat_avatar_color"
 #define KEY_LORA_CHAT_USERNAME              "lora_chat_username"
 #define KEY_LORA_CHAT_SHOW_RSSI             "lora_chat_show_rssi"
@@ -39,6 +40,7 @@
 #define KEY_THEME                           "theme"
 
 #define DEFAULT_BRIGHTNESS                  100
+#define DEFAULT_VOLUME                      70
 #define DEFAULT_LORA_CHAT_AVATAR_COLOR      0x2FB35A
 #define DEFAULT_LORA_CHAT_USERNAME          "CipherMan"
 #define DEFAULT_LORA_CHAT_SHOW_RSSI         true
@@ -62,6 +64,7 @@
 
 typedef struct {
     uint32_t brightness;
+    uint32_t volume;
     uint32_t loraChatAvatarColor;
     char loraChatUsername[32];
     bool loraChatShowRssi;
@@ -140,6 +143,19 @@ uint32_t DeviceSettingsGetBrightness(void)
 void DeviceSettingsSetBrightness(uint32_t brightness)
 {
     g_deviceSettings.brightness = brightness;
+}
+
+uint32_t DeviceSettingsGetVolume(void)
+{
+    return g_deviceSettings.volume;
+}
+
+void DeviceSettingsSetVolume(uint32_t volume)
+{
+    if (volume > 100) {
+        volume = 100;
+    }
+    g_deviceSettings.volume = volume;
 }
 
 uint32_t DeviceSettingsGetLoraChatAvatarColor(void)
@@ -427,6 +443,7 @@ static bool GetDeviceSettingsFromJsonString(const char *string)
         }
         SetDefaultDeviceSettings();
         g_deviceSettings.brightness = GetIntValue(rootJson, KEY_BRIGHTNESS, DEFAULT_BRIGHTNESS);
+        DeviceSettingsSetVolume(GetIntValue(rootJson, KEY_VOLUME, DEFAULT_VOLUME));
         g_deviceSettings.loraChatAvatarColor = GetIntValue(rootJson, KEY_LORA_CHAT_AVATAR_COLOR, DEFAULT_LORA_CHAT_AVATAR_COLOR);
         GetStringValue(rootJson, KEY_LORA_CHAT_USERNAME, DEFAULT_LORA_CHAT_USERNAME, g_deviceSettings.loraChatUsername);
         g_deviceSettings.loraChatShowRssi = GetBoolValue(rootJson, KEY_LORA_CHAT_SHOW_RSSI, DEFAULT_LORA_CHAT_SHOW_RSSI);
@@ -465,6 +482,7 @@ static char *GetJsonStringFromDeviceSettings(void)
     rootJson = cJSON_CreateObject();
     cJSON_AddItemToObject(rootJson, KEY_VERSION, cJSON_CreateString(g_deviceSettingsVersion));
     cJSON_AddItemToObject(rootJson, KEY_BRIGHTNESS, cJSON_CreateNumber(g_deviceSettings.brightness));
+    cJSON_AddItemToObject(rootJson, KEY_VOLUME, cJSON_CreateNumber(g_deviceSettings.volume));
     cJSON_AddItemToObject(rootJson, KEY_LORA_CHAT_AVATAR_COLOR, cJSON_CreateNumber(g_deviceSettings.loraChatAvatarColor));
     cJSON_AddItemToObject(rootJson, KEY_LORA_CHAT_USERNAME, cJSON_CreateString(g_deviceSettings.loraChatUsername));
     cJSON_AddItemToObject(rootJson, KEY_LORA_CHAT_SHOW_RSSI, cJSON_CreateBool(g_deviceSettings.loraChatShowRssi));
@@ -497,6 +515,7 @@ static void SetDefaultDeviceSettings(void)
     memset(&g_deviceSettings, 0, sizeof(g_deviceSettings));
 
     g_deviceSettings.brightness = DEFAULT_BRIGHTNESS;
+    g_deviceSettings.volume = DEFAULT_VOLUME;
     g_deviceSettings.loraChatAvatarColor = DEFAULT_LORA_CHAT_AVATAR_COLOR;
     CopyStringValue(g_deviceSettings.loraChatUsername, sizeof(g_deviceSettings.loraChatUsername), DEFAULT_LORA_CHAT_USERNAME);
     g_deviceSettings.loraChatShowRssi = DEFAULT_LORA_CHAT_SHOW_RSSI;

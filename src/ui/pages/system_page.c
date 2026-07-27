@@ -21,6 +21,7 @@ static void SystemPageInit(void);
 static void SystemPageDeinit(void);
 static void SystemPageMsgHandler(uint32_t code, void *data, uint32_t dataLen);
 static void LcdSettingsCallback(lv_event_t *event);
+static void VolumeSettingsCallback(lv_event_t *event);
 static void ThemeSettingsCallback(lv_event_t *event);
 static void WifiPageCallback(lv_event_t *event);
 static void FactoryResetCallback(lv_event_t *event);
@@ -39,6 +40,7 @@ static void SystemPageInit(void)
     SystemPageValues_t *values = SRAM_MALLOC(sizeof(SystemPageValues_t));
     UserMenuItem_t menuItems[] = {
         {"LCD settings", LcdSettingsCallback},
+        {"Volume", VolumeSettingsCallback},
         {"Theme", ThemeSettingsCallback},
         {"WiFi", WifiPageCallback},
         {"Factory Reset", FactoryResetCallback},
@@ -72,6 +74,12 @@ static void LcdSettingsCallback(lv_event_t *event)
 {
     UNUSED(event);
     EnterNewPage(&g_lcdSettingsPage);
+}
+
+static void VolumeSettingsCallback(lv_event_t *event)
+{
+    UNUSED(event);
+    EnterNewPage(&g_volumeSettingsPage);
 }
 
 static void ThemeSettingsCallback(lv_event_t *event)

@@ -5,6 +5,7 @@
 
 #include "images_declare.h"
 #include "navigation_bar.h"
+#include "device_settings.h"
 #include "play_music.h"
 #include "status_bar.h"
 #include "ui_image.h"
@@ -29,6 +30,7 @@ typedef struct {
     uint32_t currentTrack;
     uint16_t spectrumPhase;
     bool seeking;
+    bool volumeChanged;
 } MusicPageValues_t;
 
 static void MusicPageInit(void);
@@ -71,6 +73,7 @@ static void MusicPageInit(void)
     CreateGeneralNavigationBar();
     values->trackCount = PlayMusicGetTrackCount();
     values->currentTrack = PlayMusicGetCurrentIndex();
+    PlayMusicSetVolume(DeviceSettingsGetVolume());
 
     values->viewport = lv_obj_create(GetPageBackground());
     lv_obj_remove_style_all(values->viewport);
@@ -106,6 +109,9 @@ static void MusicPageDeinit(void)
     values = lv_obj_get_user_data(GetPageBackground());
     if (values->animationTimer != NULL) {
         lv_timer_delete(values->animationTimer);
+    }
+    if (values->volumeChanged) {
+        SaveDeviceSettings();
     }
     SRAM_FREE(values);
 }
@@ -416,12 +422,16 @@ static void AllTracksHandler(lv_event_t *event)
 
 static void VolumeSliderHandler(lv_event_t *event)
 {
+    MusicPageValues_t *values;
     lv_obj_t *slider;
     int32_t volume;
 
+    values = lv_obj_get_user_data(GetPageBackground());
     slider = lv_event_get_target(event);
     volume = lv_slider_get_value(slider);
     PlayMusicSetVolume((uint8_t)volume);
+    DeviceSettingsSetVolume((uint32_t)volume);
+    values->volumeChanged = true;
 }
 
 static void ProgressSliderHandler(lv_event_t *event)
