@@ -27,6 +27,7 @@ void UserMsgInit(void)
     g_backgroundQueue = osMessageQueueNew(10, sizeof(Message_t), NULL);
     ASSERT(g_backgroundQueue != NULL);
     ASSERT(SubMessageID(BACKGROUND_MSG_SECOND, g_backgroundQueue) == MSG_SUCCESS);
+    ASSERT(SubMessageID(BACKGROUND_MSG_REFRESH_BATTERY, g_backgroundQueue) == MSG_SUCCESS);
     ASSERT(SubMessageID(BACKGROUND_MSG_LORA_IRQ, g_backgroundQueue) == MSG_SUCCESS);
     ASSERT(SubMessageID(BACKGROUND_MSG_EXECUTE, g_backgroundQueue) == MSG_SUCCESS);
     ASSERT(SubMessageID(BACKGROUND_MSG_AT_COMMAND, g_backgroundQueue) == MSG_SUCCESS);

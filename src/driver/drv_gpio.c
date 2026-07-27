@@ -1,5 +1,6 @@
 #include "drv_gpio.h"
 
+#include "battery.h"
 #include "drv_touch.h"
 #include "drv_button.h"
 #include "main.h"
@@ -64,8 +65,10 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
     if (GPIO_Pin == GPIO_PIN_12) {
         TouchPadIntHandler();
     } else if (GPIO_Pin == GPIO_PIN_3) {
-        (void)PubValueMsg(BACKGROUND_MSG_LORA_IRQ, 0);
+        PubValueMsg(BACKGROUND_MSG_LORA_IRQ, 0);
     } else if (GPIO_Pin == GPIO_PIN_5) {
         ButtonIntHandler();
+    } else if (GPIO_Pin == GPIO_PIN_8) {
+        PubValueMsg(BACKGROUND_MSG_REFRESH_BATTERY, 0);
     }
 }

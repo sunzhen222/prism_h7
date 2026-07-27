@@ -3,7 +3,7 @@
 #include "main.h"
 #include "user_assert.h"
 
-#define SAMPLE_COUNT 100U
+#define SAMPLE_COUNT 100
 
 static ADC_HandleTypeDef hadc1;
 static ADC_HandleTypeDef hadc3;
@@ -63,11 +63,16 @@ void AdcInit(void)
     __HAL_RCC_ADC12_CLK_ENABLE();
     __HAL_RCC_ADC3_CLK_ENABLE();
     __HAL_RCC_GPIOB_CLK_ENABLE();
+    __HAL_RCC_GPIOF_CLK_ENABLE();
     /* PB1 is ADC1_INP5 and carries the HW_VER resistor-divider voltage. */
     gpioInit.Pin = GPIO_PIN_1;
     gpioInit.Mode = GPIO_MODE_ANALOG;
     gpioInit.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(GPIOB, &gpioInit);
+
+    /* PF7 is ADC3_INP3 and carries the V_IN resistor-divider voltage. */
+    gpioInit.Pin = GPIO_PIN_7;
+    HAL_GPIO_Init(GPIOF, &gpioInit);
 
     ASSERT(HAL_ADC_Init(&hadc1) == HAL_OK);
     ASSERT(HAL_ADCEx_Calibration_Start(&hadc1, ADC_CALIB_OFFSET,
@@ -92,12 +97,35 @@ uint32_t GetHardwareVersionAdcValue(void)
 
     for (uint32_t i = 0; i < SAMPLE_COUNT; ++i) {
         ASSERT(HAL_ADC_Start(&hadc1) == HAL_OK);
-        ASSERT(HAL_ADC_PollForConversion(&hadc1, 100U) == HAL_OK);
+        ASSERT(HAL_ADC_PollForConversion(&hadc1, 100) == HAL_OK);
         sum += HAL_ADC_GetValue(&hadc1);
         ASSERT(HAL_ADC_Stop(&hadc1) == HAL_OK);
     }
 
-    return (sum + (SAMPLE_COUNT / 2U)) / SAMPLE_COUNT;
+    return (sum + (SAMPLE_COUNT / 2)) / SAMPLE_COUNT;
+}
+
+uint32_t GetBatteryAdcValue(void)
+{
+    ADC_ChannelConfTypeDef channelConfig = {0};
+    uint32_t sum = 0;
+
+    channelConfig.Channel = ADC_CHANNEL_3;
+    channelConfig.Rank = ADC_REGULAR_RANK_1;
+    channelConfig.SamplingTime = ADC3_SAMPLETIME_247CYCLES_5;
+    channelConfig.SingleDiff = ADC_SINGLE_ENDED;
+    channelConfig.OffsetNumber = ADC_OFFSET_NONE;
+    channelConfig.Offset = 0;
+    ASSERT(HAL_ADC_ConfigChannel(&hadc3, &channelConfig) == HAL_OK);
+
+    for (uint32_t index = 0; index < SAMPLE_COUNT; ++index) {
+        ASSERT(HAL_ADC_Start(&hadc3) == HAL_OK);
+        ASSERT(HAL_ADC_PollForConversion(&hadc3, 100) == HAL_OK);
+        sum += HAL_ADC_GetValue(&hadc3);
+        ASSERT(HAL_ADC_Stop(&hadc3) == HAL_OK);
+    }
+
+    return (sum + (SAMPLE_COUNT / 2)) / SAMPLE_COUNT;
 }
 
 int32_t GetMcuTemperatureCx10(void)
@@ -113,7 +141,7 @@ int32_t GetMcuTemperatureCx10(void)
     channelConfig.Offset = 0;
     ASSERT(HAL_ADC_ConfigChannel(&hadc3, &channelConfig) == HAL_OK);
     ASSERT(HAL_ADC_Start(&hadc3) == HAL_OK);
-    ASSERT(HAL_ADC_PollForConversion(&hadc3, 100U) == HAL_OK);
+    ASSERT(HAL_ADC_PollForConversion(&hadc3, 100) == HAL_OK);
     adcValue = HAL_ADC_GetValue(&hadc3);
     ASSERT(HAL_ADC_Stop(&hadc3) == HAL_OK);
 

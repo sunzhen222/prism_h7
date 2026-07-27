@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "at_command.h"
+#include "battery.h"
 #include "cmsis_os2.h"
 #include "drv_sd.h"
 #include "drv_power_switch.h"
@@ -83,6 +84,7 @@ static void BackgroundTask(void *argument)
 
     (void)argument;
     SdCardAppInit();
+    SendBatteryInfoToUi();
     g_sdInserted = SdIsInserted();
     printf("device started\n");
     PowerSwitchSetWifi(true);
@@ -104,6 +106,10 @@ static void BackgroundTask(void *argument)
             ProcessSdCard();
             RefreshWifiStatus();
             ProcessWifiInput();
+            break;
+
+        case BACKGROUND_MSG_REFRESH_BATTERY:
+            SendBatteryInfoToUi();
             break;
 
         case BACKGROUND_MSG_LORA_IRQ:
@@ -144,8 +150,14 @@ static void BackgroundTask(void *argument)
 
 static void SecondTickTimerFunc(void *argument)
 {
+    static uint32_t secondCount;
+
     (void)argument;
-    (void)PubValueMsg(BACKGROUND_MSG_SECOND, 0);
+    PubValueMsg(BACKGROUND_MSG_SECOND, 0);
+    if ((secondCount % 60) == 0) {
+        PubValueMsg(BACKGROUND_MSG_REFRESH_BATTERY, 0);
+    }
+    ++secondCount;
 }
 
 static void AsyncTimerFunc(void *argument)

@@ -5,6 +5,7 @@
 
 void AdcInit(void);
 uint32_t GetHardwareVersionAdcValue(void);
+uint32_t GetBatteryAdcValue(void);
 int32_t GetMcuTemperatureCx10(void);
 
 #endif

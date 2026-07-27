@@ -2,6 +2,7 @@
 
 #include "cmd_task.h"
 #include "at_command.h"
+#include "battery.h"
 #include "background_task.h"
 #include "cm_backtrace.h"
 #include "drv_adc.h"
@@ -70,6 +71,7 @@ void Startup(void)
     LoraChatInit();
     MqttChatInit();
     LoraInit();
+    BatteryInit();
 
     SdTestInit();
     Mp3TestInit();
