@@ -216,9 +216,7 @@ static void CreateHomeApps(HomePageValues_t *values, DeviceTheme_t theme)
         lv_image_set_scale(values->buttons[app], layout->scale);
         lv_obj_align(values->buttons[app], LV_ALIGN_TOP_LEFT, columnPositions[column] - 48 + layout->xOffset, rowPositions[row] + layout->yOffset);
         lv_obj_add_flag(values->buttons[app], LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_style_transform_scale_x(values->buttons[app], 224, LV_STATE_PRESSED);
-        lv_obj_set_style_transform_scale_y(values->buttons[app], 224, LV_STATE_PRESSED);
-        lv_obj_set_style_opa(values->buttons[app], 210, LV_STATE_PRESSED);
+        lv_obj_set_style_opa(values->buttons[app], LV_OPA_50, LV_STATE_PRESSED);
         lv_obj_add_event_cb(values->buttons[app], HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
 
         label = lv_label_create(GetPageBackground());
