@@ -15,11 +15,23 @@ IMAGE_DESCRIPTOR_PATTERN = re.compile(
     r"^const\s+(lv_(?:image|img)_dsc_t)\s+([A-Za-z_]\w*)\s*=",
     re.MULTILINE,
 )
-IMAGE_OFFSET_PATTERN = re.compile(r"/\* nor image offset: 0x([0-9a-fA-F]+) \*/")
+IMAGE_OFFSET_DEFINE_PATTERN = re.compile(
+    r"^#define\s+UI_IMAGE_OFFSET_([A-Z0-9_]+)\s+0x([0-9a-fA-F]+)$",
+    re.MULTILINE,
+)
 
 
 def align_up(value, alignment):
     return (value + alignment - 1) & ~(alignment - 1)
+
+
+def image_offset_macro(symbol):
+    return f"UI_IMAGE_OFFSET_{symbol.upper()}"
+
+
+def is_external_image(image):
+    return (image["width"] > IMAGE_SIZE_THRESHOLD or
+            image["height"] > IMAGE_SIZE_THRESHOLD)
 
 
 def find_image_map(content, symbol):
@@ -87,35 +99,17 @@ def clean_generated_images(directory):
 
 def generate_declarations(directory):
     declarations = []
-    external_image_count = 0
-    external_image_total_size = IMAGE_BINARY_HEADER_SIZE
 
     for path in sorted(directory.glob("*.c")):
         descriptor = find_image_descriptor(path)
         if descriptor is not None:
             declarations.append(descriptor)
-        image = parse_image(path)
-        if image is None:
-            continue
-        offset_match = IMAGE_OFFSET_PATTERN.search(image["content"])
-        if offset_match is None:
-            continue
-        data_offset = int(offset_match.group(1), 16)
-        external_image_count += 1
-        external_image_total_size = max(
-            external_image_total_size,
-            data_offset + len(image["data"]),
-        )
 
     lines = [
         "#ifndef _IMAGES_DECLARE_H",
         "#define _IMAGES_DECLARE_H",
         "",
         '#include "lvgl.h"',
-        "",
-        f"#define UI_IMAGE_BINARY_VERSION    {IMAGE_BINARY_VERSION}",
-        f"#define UI_IMAGE_BINARY_TOTAL_SIZE {external_image_total_size}",
-        f"#define UI_EXTERNAL_IMAGE_COUNT    {external_image_count}",
         "",
     ]
     lines.extend(
@@ -129,24 +123,52 @@ def generate_declarations(directory):
     print(f"generated {header_path.name}")
 
 
-def externalize_large_images(directory):
+def collect_external_images(directory):
+    images = []
     data_offset = IMAGE_BINARY_HEADER_SIZE
-    image_count = 0
 
     for path in sorted(directory.glob("*.c")):
         image = parse_image(path)
-        if image is None:
-            continue
-        is_large = (image["width"] > IMAGE_SIZE_THRESHOLD or
-                    image["height"] > IMAGE_SIZE_THRESHOLD)
-        if not is_large:
+        if image is None or not is_external_image(image):
             continue
 
         data_offset = align_up(data_offset, 4)
+        images.append((path, image, data_offset))
+        data_offset += len(image["data"])
+
+    return images, data_offset
+
+
+def generate_offset_header(directory, images, total_size):
+    lines = [
+        "#ifndef IMAGE_OFFSETS_H",
+        "#define IMAGE_OFFSETS_H",
+        "",
+        f"#define UI_IMAGE_BINARY_VERSION    {IMAGE_BINARY_VERSION}",
+        f"#define UI_IMAGE_BINARY_TOTAL_SIZE {total_size}",
+        f"#define UI_EXTERNAL_IMAGE_COUNT    {len(images)}",
+        "",
+    ]
+    lines.extend(
+        f"#define {image_offset_macro(image['symbol']):<52} 0x{data_offset:08x}"
+        for _, image, data_offset in images
+    )
+    lines.extend(["", "#endif", ""])
+
+    header_path = directory / "image_offsets.h"
+    header_path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    print(f"generated {header_path.name}")
+
+
+def externalize_large_images(directory):
+    images, total_size = collect_external_images(directory)
+    generate_offset_header(directory, images, total_size)
+
+    for path, image, data_offset in images:
         content = image["content"]
         map_text = image["map_match"].group(0)
         external_map = (
-            f"/* nor image offset: 0x{data_offset:08x} */\n"
+            "/* nor image data */\n"
             "#ifdef SIMULATOR\n"
             f"{map_text}\n"
             "#endif"
@@ -170,7 +192,7 @@ def externalize_large_images(directory):
                 "#ifdef SIMULATOR\n"
                 f"{indent}.data = {image['symbol']}_map,\n"
                 "#else\n"
-                f"{indent}.data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x{data_offset:08x}),\n"
+                f"{indent}.data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + {image_offset_macro(image['symbol'])}),\n"
                 "#endif"
             )
 
@@ -184,6 +206,7 @@ def externalize_large_images(directory):
                 "#ifndef SIMULATOR\n"
                 '#include "drv_flash.h"\n'
                 '#include "flash_map.h"\n'
+                '#include "image_offsets.h"\n'
                 "#endif\n\n"
             )
             include_position = content.find("\n#ifndef LV_ATTRIBUTE_MEM_ALIGN")
@@ -196,24 +219,32 @@ def externalize_large_images(directory):
             f"externalized {path.name}: {image['width']}x{image['height']}, "
             f"{len(image['data'])} bytes at 0x{data_offset:08x}"
         )
-        data_offset += len(image["data"])
-        image_count += 1
 
-    print(f"external images: {image_count}")
+    print(f"external images: {len(images)}")
+
+
+def read_image_offsets(directory):
+    header_path = directory / "image_offsets.h"
+    content = header_path.read_text(encoding="utf-8")
+    offsets = {
+        symbol.lower(): int(value, 16)
+        for symbol, value in IMAGE_OFFSET_DEFINE_PATTERN.findall(content)
+    }
+    return offsets
 
 
 def build_image_binary(directory, output_path):
     images = []
+    offsets = read_image_offsets(directory)
     total_size = IMAGE_BINARY_HEADER_SIZE
 
     for path in sorted(directory.glob("*.c")):
         image = parse_image(path)
-        if image is None:
+        if image is None or not is_external_image(image):
             continue
-        offset_match = IMAGE_OFFSET_PATTERN.search(image["content"])
-        if offset_match is None:
-            continue
-        data_offset = int(offset_match.group(1), 16)
+        data_offset = offsets.get(image["symbol"])
+        if data_offset is None:
+            raise RuntimeError(f"image offset not found: {path.name}")
         expected_offset = align_up(total_size, 4)
         if data_offset != expected_offset:
             raise RuntimeError(

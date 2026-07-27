@@ -12,6 +12,7 @@
 #ifndef SIMULATOR
 #include "drv_flash.h"
 #include "flash_map.h"
+#include "image_offsets.h"
 #endif
 
 #ifndef LV_ATTRIBUTE_MEM_ALIGN
@@ -22,7 +23,7 @@
 #define LV_ATTRIBUTE_IMG_HOME_PEARL_WALLPAPER
 #endif
 
-/* nor image offset: 0x0008f594 */
+/* nor image data */
 #ifdef SIMULATOR
 static const
 LV_ATTRIBUTE_MEM_ALIGN LV_ATTRIBUTE_LARGE_CONST LV_ATTRIBUTE_IMG_HOME_PEARL_WALLPAPER
@@ -526,7 +527,7 @@ const lv_image_dsc_t img_home_pearl_wallpaper = {
 #ifdef SIMULATOR
     .data = img_home_pearl_wallpaper_map,
 #else
-    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x0008f594),
+    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + UI_IMAGE_OFFSET_IMG_HOME_PEARL_WALLPAPER),
 #endif
     .reserved = NULL,
 };
