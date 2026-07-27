@@ -16,7 +16,7 @@ if errorlevel 1 goto error
 python update_images.py declare
 if errorlevel 1 goto error
 
-..\..\..\tools\AStyle.exe -A3nrUpHcQ .\*.c .\*.h
+..\..\..\tools\AStyle.exe -A3nrUpHcQ --lineend=linux .\*.c .\*.h
 set "exitCode=%errorlevel%"
 popd
 exit /b %exitCode%
