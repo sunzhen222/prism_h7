@@ -4,6 +4,7 @@
 #include "crc.h"
 #include "drv_flash.h"
 #include "flash_map.h"
+#include "image_offsets.h"
 #include "images_declare.h"
 
 #define NOR_IMAGE_MAGIC 0x474D4950

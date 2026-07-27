@@ -12,6 +12,7 @@
 #ifndef SIMULATOR
 #include "drv_flash.h"
 #include "flash_map.h"
+#include "image_offsets.h"
 #endif
 
 #ifndef LV_ATTRIBUTE_MEM_ALIGN
@@ -22,7 +23,7 @@
 #define LV_ATTRIBUTE_IMG_WALLPAPER_01
 #endif
 
-/* nor image offset: 0x0001e10c */
+/* nor image data */
 #ifdef SIMULATOR
 static const
 LV_ATTRIBUTE_MEM_ALIGN LV_ATTRIBUTE_LARGE_CONST LV_ATTRIBUTE_IMG_WALLPAPER_01
@@ -526,7 +527,7 @@ const lv_image_dsc_t img_wallpaper_01 = {
 #ifdef SIMULATOR
     .data = img_wallpaper_01_map,
 #else
-    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + 0x0001e10c),
+    .data = (const uint8_t *)(FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + UI_IMAGE_OFFSET_IMG_WALLPAPER_01),
 #endif
     .reserved = NULL,
 };

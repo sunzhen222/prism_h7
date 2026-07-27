@@ -6,6 +6,7 @@
 
 #include "FreeRTOS.h"
 #include "cmsis_os2.h"
+#include "lvgl.h"
 #include "rtos_expand.h"
 #include "stm32h7xx_hal.h"
 #include "task.h"
@@ -213,9 +214,24 @@ static void ClrCpuPercentFunc(int argc, char *argv[])
 
 static void HeapInfoFunc(int argc, char *argv[])
 {
-    (void)argc;
-    (void)argv;
+    lv_mem_monitor_t monitor;
+    size_t usedSize;
+
+    UNUSED(argc);
+    UNUSED(argv);
+
     PrintHeapInfo();
+
+    lv_mem_monitor(&monitor);
+    usedSize = monitor.total_size - monitor.free_size;
+    printf("lvgl heap info:\n");
+    printf("total heap size = %lu\n", (unsigned long)monitor.total_size);
+    printf("used heap size = %lu\n", (unsigned long)usedSize);
+    printf("free heap size = %lu\n", (unsigned long)monitor.free_size);
+    printf("biggest free block size = %lu\n",
+           (unsigned long)monitor.free_biggest_size);
+    printf("used percent = %u%%\n", monitor.used_pct);
+    printf("fragment percent = %u%%\n", monitor.frag_pct);
 }
 
 static void GetTickFunc(int argc, char *argv[])

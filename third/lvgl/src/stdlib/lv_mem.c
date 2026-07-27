@@ -68,6 +68,7 @@ void * lv_malloc(size_t size)
     }
 
     void * alloc = lv_malloc_core(size);
+    LV_ASSERT_MALLOC(alloc);
 
     if(alloc == NULL) {
         LV_LOG_INFO("couldn't allocate memory (%lu bytes)", (unsigned long)size);
@@ -98,6 +99,7 @@ void * lv_malloc_zeroed(size_t size)
     }
 
     void * alloc = lv_malloc_core(size);
+    LV_ASSERT_MALLOC(alloc);
     if(alloc == NULL) {
         LV_LOG_INFO("couldn't allocate memory (%lu bytes)", (unsigned long)size);
 #if LV_LOG_LEVEL <= LV_LOG_LEVEL_INFO
@@ -157,6 +159,7 @@ void * lv_realloc(void * data_p, size_t new_size)
     if(data_p == &zero_mem) return lv_malloc(new_size);
 
     void * new_p = lv_realloc_core(data_p, new_size);
+    LV_ASSERT_MALLOC(new_p);
 
     if(new_p == NULL) {
         LV_LOG_ERROR("couldn't reallocate memory");

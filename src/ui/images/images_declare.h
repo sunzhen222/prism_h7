@@ -3,17 +3,34 @@
 
 #include "lvgl.h"
 
-#define UI_IMAGE_BINARY_VERSION    1
-#define UI_IMAGE_BINARY_TOTAL_SIZE 430348
-#define UI_EXTERNAL_IMAGE_COUNT    4
-
 extern const lv_image_dsc_t img_back;
 extern const lv_image_dsc_t img_battery;
+extern const lv_image_dsc_t img_home_aurora_camera;
+extern const lv_image_dsc_t img_home_aurora_gallery;
+extern const lv_image_dsc_t img_home_aurora_lora_chat;
+extern const lv_image_dsc_t img_home_aurora_mqtt_chat;
+extern const lv_image_dsc_t img_home_aurora_music;
+extern const lv_image_dsc_t img_home_aurora_recorder;
+extern const lv_image_dsc_t img_home_aurora_scanner;
+extern const lv_image_dsc_t img_home_aurora_sound_meter;
+extern const lv_image_dsc_t img_home_aurora_system;
+extern const lv_image_dsc_t img_home_aurora_wallpaper;
+extern const lv_image_dsc_t img_home_pearl_camera;
+extern const lv_image_dsc_t img_home_pearl_gallery;
+extern const lv_image_dsc_t img_home_pearl_lora_chat;
+extern const lv_image_dsc_t img_home_pearl_mqtt_chat;
+extern const lv_image_dsc_t img_home_pearl_music;
+extern const lv_image_dsc_t img_home_pearl_recorder;
+extern const lv_image_dsc_t img_home_pearl_scanner;
+extern const lv_image_dsc_t img_home_pearl_sound_meter;
+extern const lv_image_dsc_t img_home_pearl_system;
+extern const lv_image_dsc_t img_home_pearl_wallpaper;
 extern const lv_image_dsc_t img_lock;
 extern const lv_image_dsc_t img_lora_signal;
 extern const lv_image_dsc_t img_music_cover;
 extern const lv_image_dsc_t img_prism_h7_logo_dark;
 extern const lv_image_dsc_t img_prism_h7_logo_dark_trans;
+extern const lv_image_dsc_t img_prism_h7_logo_light_trans;
 extern const lv_image_dsc_t img_settings;
 extern const lv_image_dsc_t img_tile_left;
 extern const lv_image_dsc_t img_tile_right;

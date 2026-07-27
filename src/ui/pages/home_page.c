@@ -1,27 +1,82 @@
 #include "page.h"
 
 #include <stdio.h>
+#include <string.h>
 
+#include "device_settings.h"
 #include "images_declare.h"
 #include "pages_declare.h"
+#include "ui_font.h"
 #include "ui_image.h"
 #include "user_memory.h"
 #include "user_utils.h"
 
+typedef enum {
+    HOME_APP_LORA_CHAT = 0,
+    HOME_APP_MQTT_CHAT,
+    HOME_APP_CAMERA,
+    HOME_APP_SYSTEM,
+    HOME_APP_MUSIC,
+    HOME_APP_GALLERY,
+    HOME_APP_RECORDER,
+    HOME_APP_SCANNER,
+    HOME_APP_SOUND_METER,
+    HOME_APP_COUNT,
+} HomeApp_t;
+
 typedef struct {
-    lv_obj_t *imageWallpaper;
-    lv_obj_t *imageTitle;
-    lv_obj_t *buttonLoraChat;
-    lv_obj_t *buttonMqttChat;
-    lv_obj_t *buttonCamera;
-    lv_obj_t *buttonSystem;
-    lv_obj_t *buttonMusic;
+    lv_obj_t *buttons[HOME_APP_COUNT];
 } HomePageValues_t;
 
 static void HomePageInit(void);
 static void HomePageDeinit(void);
 static void HomePageMsgHandler(uint32_t code, void *data, uint32_t dataLen);
 static void HomePageButtonEventHandler(lv_event_t *event);
+static void CreateHomeTitle(DeviceTheme_t theme);
+static void CreateHomeApps(HomePageValues_t *values, DeviceTheme_t theme);
+static void RunHomeApp(HomeApp_t app);
+
+static const char *g_homeAppLabels[HOME_APP_COUNT] = {
+    "LoRa Chat",
+    "MQTT Chat",
+    "Camera",
+    "System",
+    "Music",
+    "Gallery",
+    "Recorder",
+    "Scanner",
+    "Sound Meter",
+};
+
+static const lv_image_dsc_t *g_homeAppImages[DEVICE_THEME_COUNT][HOME_APP_COUNT] = {
+    {
+        &img_home_aurora_lora_chat,
+        &img_home_aurora_mqtt_chat,
+        &img_home_aurora_camera,
+        &img_home_aurora_system,
+        &img_home_aurora_music,
+        &img_home_aurora_gallery,
+        &img_home_aurora_recorder,
+        &img_home_aurora_scanner,
+        &img_home_aurora_sound_meter,
+    },
+    {
+        &img_home_pearl_lora_chat,
+        &img_home_pearl_mqtt_chat,
+        &img_home_pearl_camera,
+        &img_home_pearl_system,
+        &img_home_pearl_music,
+        &img_home_pearl_gallery,
+        &img_home_pearl_recorder,
+        &img_home_pearl_scanner,
+        &img_home_pearl_sound_meter,
+    },
+};
+
+static const lv_image_dsc_t *g_homeWallpapers[DEVICE_THEME_COUNT] = {
+    &img_home_aurora_wallpaper,
+    &img_home_pearl_wallpaper,
+};
 
 Page_t g_homePage = {
     .init = HomePageInit,
@@ -33,74 +88,36 @@ Page_t g_homePage = {
 static void HomePageInit(void)
 {
     HomePageValues_t *values = SRAM_MALLOC(sizeof(HomePageValues_t));
-    lv_obj_t *label;
+    DeviceTheme_t theme = DeviceSettingsGetTheme();
+    lv_obj_t *wallpaper;
+    lv_obj_t *errorLabel;
     bool imageReady;
 
+    memset(values, 0, sizeof(HomePageValues_t));
     lv_obj_set_user_data(GetPageBackground(), values);
+    lv_obj_set_style_border_width(GetPageBackground(), 0, 0);
+    lv_obj_set_style_pad_all(GetPageBackground(), 0, 0);
+
+    if (theme >= DEVICE_THEME_COUNT) {
+        theme = DEVICE_THEME_AURORA_GLASS;
+    }
 
     imageReady = UiImageIsReady();
     if (imageReady) {
-        values->imageWallpaper = lv_image_create(GetPageBackground());
-        lv_image_set_src(values->imageWallpaper, &img_wallpaper_01);
-        lv_obj_set_size(values->imageWallpaper,
-                        lv_display_get_horizontal_resolution(NULL),
-                        lv_display_get_vertical_resolution(NULL));
-        lv_obj_align(values->imageWallpaper, LV_ALIGN_CENTER, 0, 0);
+        wallpaper = lv_image_create(GetPageBackground());
+        lv_image_set_src(wallpaper, g_homeWallpapers[theme]);
+        lv_obj_set_size(wallpaper, lv_display_get_horizontal_resolution(NULL), lv_display_get_vertical_resolution(NULL));
+        lv_obj_align(wallpaper, LV_ALIGN_CENTER, 0, 0);
 
-        values->imageTitle = lv_image_create(GetPageBackground());
-        lv_image_set_src(values->imageTitle, &img_prism_h7_logo_dark_trans);
-        lv_obj_align(values->imageTitle, LV_ALIGN_TOP_MID, 0, 48);
+        CreateHomeTitle(theme);
+        CreateHomeApps(values, theme);
     } else {
-        values->imageTitle = lv_label_create(GetPageBackground());
-        lv_label_set_text(values->imageTitle, "image error");
-        lv_obj_set_style_text_color(values->imageTitle, lv_color_hex(0xff0000), 0);
-        lv_obj_align(values->imageTitle, LV_ALIGN_TOP_MID, 0, 48);
+        errorLabel = lv_label_create(GetPageBackground());
+        lv_label_set_text(errorLabel, "image error");
+        lv_obj_set_style_text_color(errorLabel, lv_color_hex(0xff0000), 0);
+        lv_obj_set_style_text_font(errorLabel, UiFontGetDefault(), 0);
+        lv_obj_center(errorLabel);
     }
-
-    values->buttonLoraChat = lv_button_create(GetPageBackground());
-    lv_obj_set_size(values->buttonLoraChat, 110, 70);
-    lv_obj_align(values->buttonLoraChat, LV_ALIGN_TOP_LEFT, 35, 180);
-    label = lv_label_create(values->buttonLoraChat);
-    lv_label_set_text(label, "LoRa Chat");
-    lv_obj_center(label);
-    lv_obj_add_event_cb(values->buttonLoraChat,
-                        HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
-
-    values->buttonMqttChat = lv_button_create(GetPageBackground());
-    lv_obj_set_size(values->buttonMqttChat, 110, 70);
-    lv_obj_align(values->buttonMqttChat, LV_ALIGN_TOP_RIGHT, -35, 180);
-    label = lv_label_create(values->buttonMqttChat);
-    lv_label_set_text(label, "MQTT Chat");
-    lv_obj_center(label);
-    lv_obj_add_event_cb(values->buttonMqttChat,
-                        HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
-
-    values->buttonCamera = lv_button_create(GetPageBackground());
-    lv_obj_set_size(values->buttonCamera, 110, 70);
-    lv_obj_align(values->buttonCamera, LV_ALIGN_TOP_LEFT, 35, 280);
-    label = lv_label_create(values->buttonCamera);
-    lv_label_set_text(label, "Camera");
-    lv_obj_center(label);
-    lv_obj_add_event_cb(values->buttonCamera,
-                        HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
-
-    values->buttonSystem = lv_button_create(GetPageBackground());
-    lv_obj_set_size(values->buttonSystem, 110, 70);
-    lv_obj_align(values->buttonSystem, LV_ALIGN_TOP_RIGHT, -35, 280);
-    label = lv_label_create(values->buttonSystem);
-    lv_label_set_text(label, "System");
-    lv_obj_center(label);
-    lv_obj_add_event_cb(values->buttonSystem,
-                        HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
-
-    values->buttonMusic = lv_button_create(GetPageBackground());
-    lv_obj_set_size(values->buttonMusic, 110, 70);
-    lv_obj_align(values->buttonMusic, LV_ALIGN_TOP_MID, 0, 365);
-    label = lv_label_create(values->buttonMusic);
-    lv_label_set_text(label, "Music");
-    lv_obj_center(label);
-    lv_obj_add_event_cb(values->buttonMusic,
-                        HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
 }
 
 static void HomePageDeinit(void)
@@ -120,28 +137,106 @@ static void HomePageMsgHandler(uint32_t code, void *data, uint32_t dataLen)
 static void HomePageButtonEventHandler(lv_event_t *event)
 {
     HomePageValues_t *values;
+    lv_event_code_t eventCode;
     lv_obj_t *button;
 
-    if (lv_event_get_code(event) != LV_EVENT_CLICKED) {
+    eventCode = lv_event_get_code(event);
+    if (eventCode != LV_EVENT_CLICKED) {
         return;
     }
 
     button = lv_event_get_target(event);
     values = lv_obj_get_user_data(GetPageBackground());
-    if (button == values->buttonLoraChat) {
+    for (HomeApp_t app = HOME_APP_LORA_CHAT; app < HOME_APP_COUNT; app++) {
+        if (button == values->buttons[app]) {
+            RunHomeApp(app);
+            return;
+        }
+    }
+}
+
+static void CreateHomeTitle(DeviceTheme_t theme)
+{
+    lv_obj_t *title = lv_image_create(GetPageBackground());
+    switch (theme) {
+    case DEVICE_THEME_AURORA_GLASS:
+        lv_image_set_src(title, &img_prism_h7_logo_dark_trans);
+        break;
+    case DEVICE_THEME_PEARL_LIQUID_GLASS:
+        lv_image_set_src(title, &img_prism_h7_logo_light_trans);
+        break;
+    default:
+        break;
+    }
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 46);
+}
+
+static void CreateHomeApps(HomePageValues_t *values, DeviceTheme_t theme)
+{
+    static const int32_t columnPositions[] = {24, 124, 224};
+    static const int32_t rowPositions[] = {124, 234, 344};
+    lv_obj_t *label;
+    uint32_t row;
+    uint32_t column;
+
+    for (HomeApp_t app = HOME_APP_LORA_CHAT; app < HOME_APP_COUNT; app++) {
+        row = app / 3;
+        column = app % 3;
+        values->buttons[app] = lv_image_create(GetPageBackground());
+        lv_image_set_src(values->buttons[app], g_homeAppImages[theme][app]);
+        lv_obj_align(values->buttons[app], LV_ALIGN_TOP_LEFT, columnPositions[column], rowPositions[row]);
+        lv_obj_add_flag(values->buttons[app], LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_opa(values->buttons[app], LV_OPA_50, LV_STATE_PRESSED);
+        lv_obj_add_event_cb(values->buttons[app], HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
+
+        label = lv_label_create(GetPageBackground());
+        lv_label_set_text(label, g_homeAppLabels[app]);
+        lv_obj_set_style_text_font(label, UiFontGetDefault(), 0);
+        if (theme == DEVICE_THEME_AURORA_GLASS) {
+            lv_obj_set_style_text_color(label, lv_color_white(), 0);
+        } else {
+            lv_obj_set_style_text_color(label, lv_color_hex(0x101820), 0);
+        }
+        lv_obj_align_to(label, values->buttons[app], LV_ALIGN_OUT_BOTTOM_MID, 0, 5);
+    }
+}
+
+static void RunHomeApp(HomeApp_t app)
+{
+    switch (app) {
+    case HOME_APP_LORA_CHAT:
         printf("lora chat button pressed\n");
         EnterNewPage(&g_loraChatPage);
-    } else if (button == values->buttonMqttChat) {
+        break;
+    case HOME_APP_MQTT_CHAT:
         printf("mqtt chat button pressed\n");
         EnterNewPage(&g_mqttChatPage);
-    } else if (button == values->buttonCamera) {
+        break;
+    case HOME_APP_CAMERA:
         printf("camera button pressed\n");
         EnterNewPage(&g_cameraPage);
-    } else if (button == values->buttonSystem) {
+        break;
+    case HOME_APP_SYSTEM:
         printf("system button pressed\n");
         EnterNewPage(&g_systemPage);
-    } else if (button == values->buttonMusic) {
+        break;
+    case HOME_APP_MUSIC:
         printf("music button pressed\n");
         EnterNewPage(&g_musicPage);
+        break;
+    case HOME_APP_GALLERY:
+        printf("gallery button pressed\n");
+        break;
+    case HOME_APP_RECORDER:
+        printf("recorder button pressed\n");
+        break;
+    case HOME_APP_SCANNER:
+        printf("scanner button pressed\n");
+        break;
+    case HOME_APP_SOUND_METER:
+        printf("sound meter button pressed\n");
+        break;
+    default:
+        break;
     }
 }
