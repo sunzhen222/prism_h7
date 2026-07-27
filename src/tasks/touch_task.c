@@ -4,6 +4,7 @@
 #include "lock_screen.h"
 #include "user_assert.h"
 #include "user_msg.h"
+#include "string.h"
 
 static void TouchTask(void *argument);
 static void TouchIntHandler(void);
@@ -42,22 +43,25 @@ static void TouchTask(void *argument)
     osDelay(50U);
 
     for (;;) {
-        TouchStatus_t status = g_touchStatus;
-
+        TouchStatus_t status;
         waitTime = g_touchStatus.touch ? 1000U : osWaitForever;
+        osSemaphoreAcquire(g_touchSemaphore, waitTime);
         ClearLockScreenTime();
         if (IsScreenLocked()) {
-            (void)PubValueMsg(BACKGROUND_MSG_UNLOCK_SCREEN, 0);
+            PubValueMsg(BACKGROUND_MSG_UNLOCK_SCREEN, 0);
+            if (TouchGetStatus(&status) == 0) {
+                memset(&g_touchStatus, 0, sizeof(g_touchStatus));
+            }
+        } else {
+            if (TouchGetStatus(&status) == 0) {
+                memcpy(&g_touchStatus, &status, sizeof(g_touchStatus));
+            }
         }
-        (void)osSemaphoreAcquire(g_touchSemaphore, waitTime);
 
-        if (TouchGetStatus(&status) == 0) {
-            g_touchStatus = status;
-        }
     }
 }
 
 static void TouchIntHandler(void)
 {
-    (void)osSemaphoreRelease(g_touchSemaphore);
+    osSemaphoreRelease(g_touchSemaphore);
 }
