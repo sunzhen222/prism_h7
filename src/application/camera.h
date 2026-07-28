@@ -4,11 +4,13 @@
 
 #include "stdint.h"
 #include "stdbool.h"
+#include "lvgl.h"
 
 void CameraInit(void);
 void StartCamera(void);
 void StopCamera(void);
 void CameraProcess(void);
 bool CameraIsWorking(void);
+void CameraDrawOsd(const lv_image_dsc_t *image, int16_t x, int16_t y);
 
 #endif

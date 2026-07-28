@@ -5,6 +5,7 @@
 
 extern const lv_image_dsc_t img_back;
 extern const lv_image_dsc_t img_battery;
+extern const lv_image_dsc_t img_camera_snap;
 extern const lv_image_dsc_t img_home_aurora_camera;
 extern const lv_image_dsc_t img_home_aurora_gallery;
 extern const lv_image_dsc_t img_home_aurora_lora_chat;

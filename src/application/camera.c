@@ -7,11 +7,12 @@
 #include "user_msg.h"
 #include "stdio.h"
 #include "drv_button.h"
+#include "images_declare.h"
 
-#define CAMERA_CAPTURE_TIMEOUT_MS 1000U
-#define CAMERA_LCD_TIMEOUT_MS     1000U
-#define CAMERA_FRAME_PIXELS       (DCMI_FRAME_WIDTH * DCMI_FRAME_HEIGHT)
-#define CAMERA_FRAME_BYTES        (CAMERA_FRAME_PIXELS * sizeof(uint16_t))
+#define CAMERA_CAPTURE_TIMEOUT_MS       1000
+#define CAMERA_LCD_TIMEOUT_MS           1000
+#define CAMERA_FRAME_PIXELS             (DCMI_FRAME_WIDTH * DCMI_FRAME_HEIGHT)
+#define CAMERA_FRAME_BYTES              (CAMERA_FRAME_PIXELS * sizeof(uint16_t))
 
 static bool g_cameraWorking = false;
 static uint16_t *g_cameraFrameBuffer = NULL;
@@ -20,6 +21,8 @@ static osSemaphoreId_t g_cameraLcdSemaphore;
 
 static void CameraLcdComplete(void *argument);
 static void CameraButtonReleaseHandler(void);
+static uint16_t CameraByteSwap16(uint16_t value);
+static uint16_t CameraBlendRgb565(uint16_t backgroundColor, uint16_t foregroundColor, uint8_t alpha);
 
 void CameraInit(void)
 {
@@ -61,6 +64,7 @@ void CameraProcess(void)
     }
     DcmiStartCapture(g_cameraFrameBuffer);
     WaitDcmiCaptureDone(CAMERA_CAPTURE_TIMEOUT_MS);
+    CameraDrawOsd(&img_camera_snap, 128, 380);
     ASSERT(LcdDrawDma(0, 0, LCD_DISPLAY_WIDTH - 1, LCD_DISPLAY_HEIGHT - 1, g_cameraFrameBuffer, CameraLcdComplete, NULL));
     ASSERT(osSemaphoreAcquire(g_cameraLcdSemaphore, CAMERA_LCD_TIMEOUT_MS) == osOK);
     g_cameraFrameIndex++;
@@ -70,6 +74,80 @@ void CameraProcess(void)
 bool CameraIsWorking(void)
 {
     return g_cameraWorking;
+}
+
+void CameraDrawOsd(const lv_image_dsc_t *image, int16_t x, int16_t y)
+{
+    const uint8_t *colorData;
+    const uint8_t *alphaData = NULL;
+    uint32_t colorDataSize;
+    uint32_t requiredDataSize;
+    uint32_t alphaStride = 0;
+    int32_t sourceStartX;
+    int32_t sourceStartY;
+    int32_t sourceEndX;
+    int32_t sourceEndY;
+
+    if ((g_cameraFrameBuffer == NULL) || (image == NULL) || (image->data == NULL)) {
+        return;
+    }
+    if ((image->header.cf != LV_COLOR_FORMAT_RGB565) && (image->header.cf != LV_COLOR_FORMAT_RGB565A8)) {
+        return;
+    }
+    if ((image->header.w == 0) || (image->header.h == 0) || (image->header.stride < image->header.w * sizeof(uint16_t))) {
+        return;
+    }
+
+    colorDataSize = image->header.stride * image->header.h;
+    requiredDataSize = colorDataSize;
+    colorData = image->data;
+    if (image->header.cf == LV_COLOR_FORMAT_RGB565A8) {
+        alphaStride = image->header.stride / sizeof(uint16_t);
+        requiredDataSize += alphaStride * image->header.h;
+        alphaData = colorData + colorDataSize;
+    }
+    if (image->data_size < requiredDataSize) {
+        return;
+    }
+
+    sourceStartX = x < 0 ? -x : 0;
+    sourceStartY = y < 0 ? -y : 0;
+    sourceEndX = image->header.w;
+    sourceEndY = image->header.h;
+    if ((int32_t)x + sourceEndX > (int32_t)DCMI_FRAME_WIDTH) {
+        sourceEndX = DCMI_FRAME_WIDTH - x;
+    }
+    if ((int32_t)y + sourceEndY > (int32_t)DCMI_FRAME_HEIGHT) {
+        sourceEndY = DCMI_FRAME_HEIGHT - y;
+    }
+    if ((sourceStartX >= sourceEndX) || (sourceStartY >= sourceEndY)) {
+        return;
+    }
+
+    for (int32_t sourceY = sourceStartY; sourceY < sourceEndY; sourceY++) {
+        const uint8_t *sourceRow = colorData + sourceY * image->header.stride;
+        const uint8_t *alphaRow = alphaData == NULL ? NULL : alphaData + sourceY * alphaStride;
+        uint16_t *destinationRow = g_cameraFrameBuffer + (y + sourceY) * DCMI_FRAME_WIDTH;
+
+        for (int32_t sourceX = sourceStartX; sourceX < sourceEndX; sourceX++) {
+            uint32_t sourceOffset = sourceX * sizeof(uint16_t);
+            uint16_t foregroundColor = sourceRow[sourceOffset] | ((uint16_t)sourceRow[sourceOffset + 1] << 8);
+            uint8_t alpha = alphaRow == NULL ? LV_OPA_COVER : alphaRow[sourceX];
+            uint16_t *destination = destinationRow + x + sourceX;
+
+            if (alpha == LV_OPA_TRANSP) {
+                continue;
+            }
+            if (alpha == LV_OPA_COVER) {
+                *destination = CameraByteSwap16(foregroundColor);
+                continue;
+            }
+
+            uint16_t backgroundColor = CameraByteSwap16(*destination);
+            uint16_t blendedColor = CameraBlendRgb565(backgroundColor, foregroundColor, alpha);
+            *destination = CameraByteSwap16(blendedColor);
+        }
+    }
 }
 
 static void CameraLcdComplete(void *argument)
@@ -86,4 +164,17 @@ static void CameraButtonReleaseHandler(void)
     }
 }
 
+static uint16_t CameraByteSwap16(uint16_t value)
+{
+    return (uint16_t)((value << 8) | (value >> 8));
+}
 
+static uint16_t CameraBlendRgb565(uint16_t backgroundColor, uint16_t foregroundColor, uint8_t alpha)
+{
+    uint32_t inverseAlpha = 255 - alpha;
+    uint32_t red = ((((foregroundColor >> 11) & 0x1f) * alpha) + (((backgroundColor >> 11) & 0x1f) * inverseAlpha) + 127) / 255;
+    uint32_t green = ((((foregroundColor >> 5) & 0x3f) * alpha) + (((backgroundColor >> 5) & 0x3f) * inverseAlpha) + 127) / 255;
+    uint32_t blue = (((foregroundColor & 0x1f) * alpha) + ((backgroundColor & 0x1f) * inverseAlpha) + 127) / 255;
+
+    return (uint16_t)((red << 11) | (green << 5) | blue);
+}
