@@ -4,26 +4,28 @@
 #include <string.h>
 
 #include "ff.h"
+#define TJE_IMPLEMENTATION
+#include "tiny_jpeg.h"
 #include "user_memory.h"
 
 #define GALLERY_DIRECTORY_PATH       "0:/camera"
 #define GALLERY_PHOTO_NAME_PREFIX    "photo_"
-#define GALLERY_PHOTO_NAME_SUFFIX    ".bmp"
+#define GALLERY_PHOTO_NAME_SUFFIX    ".jpg"
 #define GALLERY_PHOTO_NUMBER_DIGITS  6
-#define GALLERY_BMP_FILE_HEADER_SIZE 14
-#define GALLERY_BMP_INFO_HEADER_SIZE 40
-#define GALLERY_BMP_MASK_SIZE        12
-#define GALLERY_BMP_HEADER_SIZE      (GALLERY_BMP_FILE_HEADER_SIZE + GALLERY_BMP_INFO_HEADER_SIZE + GALLERY_BMP_MASK_SIZE)
-#define GALLERY_BMP_COMPRESSION_BITFIELDS 3
+#define GALLERY_JPEG_QUALITY         2
+
+typedef struct {
+    FIL *file;
+    bool writeResult;
+} GalleryJpegWriter_t;
 
 static bool GalleryEnsureDirectory(void);
 static bool GalleryParsePhotoNumber(const char *fileName, uint32_t *photoNumber);
 static void GalleryBuildPhoto(GalleryPhoto_t *photo, uint32_t photoNumber, uint32_t fileSize);
 static void GalleryInsertPhoto(GalleryPhoto_t *photos, uint32_t *photoCount, uint32_t capacity, const GalleryPhoto_t *photo);
 static bool GalleryWriteExact(FIL *file, const void *data, uint32_t size);
-static void GalleryPutLe16(uint8_t *data, uint16_t value);
-static void GalleryPutLe32(uint8_t *data, uint32_t value);
-static bool GalleryWriteBmp(FIL *file, const uint16_t *pixels, uint16_t width, uint16_t height, bool swapBytes);
+static void GalleryJpegWrite(void *context, void *data, int size);
+static bool GalleryWriteJpeg(FIL *file, const uint16_t *pixels, uint16_t width, uint16_t height, bool swapBytes);
 
 bool GalleryInit(void)
 {
@@ -176,8 +178,6 @@ bool GallerySaveRgb565(const uint16_t *pixels, uint16_t width, uint16_t height, 
     FRESULT result;
     GalleryPhoto_t savedPhoto;
     uint32_t photoNumber;
-    uint32_t rowStride;
-    uint32_t fileSize;
     bool numberReady;
     bool writeResult;
 
@@ -189,15 +189,16 @@ bool GallerySaveRgb565(const uint16_t *pixels, uint16_t width, uint16_t height, 
     if (!numberReady) {
         return false;
     }
-    rowStride = (((uint32_t)width * sizeof(uint16_t)) + 3) & ~((uint32_t)3);
-    fileSize = GALLERY_BMP_HEADER_SIZE + rowStride * height;
-    GalleryBuildPhoto(&savedPhoto, photoNumber, fileSize);
+    GalleryBuildPhoto(&savedPhoto, photoNumber, 0);
 
     result = f_open(&file, savedPhoto.path, FA_CREATE_NEW | FA_WRITE);
     if (result != FR_OK) {
         return false;
     }
-    writeResult = GalleryWriteBmp(&file, pixels, width, height, swapBytes);
+    writeResult = GalleryWriteJpeg(&file, pixels, width, height, swapBytes);
+    if (writeResult) {
+        savedPhoto.fileSize = (uint32_t)f_size(&file);
+    }
     result = f_close(&file);
     if (!writeResult || (result != FR_OK)) {
         f_unlink(savedPhoto.path);
@@ -318,71 +319,41 @@ static bool GalleryWriteExact(FIL *file, const void *data, uint32_t size)
     return (result == FR_OK) && (writtenBytes == size);
 }
 
-static void GalleryPutLe16(uint8_t *data, uint16_t value)
+static void GalleryJpegWrite(void *context, void *data, int size)
 {
-    data[0] = (uint8_t)value;
-    data[1] = (uint8_t)(value >> 8);
-}
-
-static void GalleryPutLe32(uint8_t *data, uint32_t value)
-{
-    data[0] = (uint8_t)value;
-    data[1] = (uint8_t)(value >> 8);
-    data[2] = (uint8_t)(value >> 16);
-    data[3] = (uint8_t)(value >> 24);
-}
-
-static bool GalleryWriteBmp(FIL *file, const uint16_t *pixels, uint16_t width, uint16_t height, bool swapBytes)
-{
-    uint8_t header[GALLERY_BMP_HEADER_SIZE] = {0};
-    uint8_t *rowBuffer;
-    uint32_t rowStride;
-    uint32_t imageSize;
-    uint32_t fileSize;
+    GalleryJpegWriter_t *writer = context;
     bool writeResult;
 
-    rowStride = (((uint32_t)width * sizeof(uint16_t)) + 3) & ~((uint32_t)3);
-    imageSize = rowStride * height;
-    fileSize = GALLERY_BMP_HEADER_SIZE + imageSize;
-
-    header[0] = 'B';
-    header[1] = 'M';
-    GalleryPutLe32(header + 2, fileSize);
-    GalleryPutLe32(header + 10, GALLERY_BMP_HEADER_SIZE);
-    GalleryPutLe32(header + 14, GALLERY_BMP_INFO_HEADER_SIZE);
-    GalleryPutLe32(header + 18, width);
-    GalleryPutLe32(header + 22, (uint32_t)(-(int32_t)height));
-    GalleryPutLe16(header + 26, 1);
-    GalleryPutLe16(header + 28, 16);
-    GalleryPutLe32(header + 30, GALLERY_BMP_COMPRESSION_BITFIELDS);
-    GalleryPutLe32(header + 34, imageSize);
-    GalleryPutLe32(header + 38, 2835);
-    GalleryPutLe32(header + 42, 2835);
-    GalleryPutLe32(header + 54, 0xf800);
-    GalleryPutLe32(header + 58, 0x07e0);
-    GalleryPutLe32(header + 62, 0x001f);
-
-    writeResult = GalleryWriteExact(file, header, sizeof(header));
-    if (!writeResult) {
-        return false;
+    if (!writer->writeResult) {
+        return;
     }
+    writeResult = GalleryWriteExact(writer->file, data, (uint32_t)size);
+    writer->writeResult = writeResult;
+}
 
-    rowBuffer = SRAM_MALLOC(rowStride);
-    for (uint32_t y = 0; y < height; y++) {
-        memset(rowBuffer, 0, rowStride);
-        for (uint32_t x = 0; x < width; x++) {
-            uint16_t pixel = pixels[y * width + x];
+static bool GalleryWriteJpeg(FIL *file, const uint16_t *pixels, uint16_t width, uint16_t height, bool swapBytes)
+{
+    GalleryJpegWriter_t writer = {
+        .file = file,
+        .writeResult = true,
+    };
+    uint8_t *rgbBuffer;
+    uint32_t pixelCount;
+    int encodeResult;
 
-            if (swapBytes) {
-                pixel = (uint16_t)((pixel << 8) | (pixel >> 8));
-            }
-            GalleryPutLe16(rowBuffer + x * sizeof(uint16_t), pixel);
+    pixelCount = (uint32_t)width * height;
+    rgbBuffer = EXT_MALLOC(pixelCount * 3);
+    for (uint32_t index = 0; index < pixelCount; index++) {
+        uint16_t pixel = pixels[index];
+
+        if (swapBytes) {
+            pixel = (uint16_t)((pixel << 8) | (pixel >> 8));
         }
-        writeResult = GalleryWriteExact(file, rowBuffer, rowStride);
-        if (!writeResult) {
-            break;
-        }
+        rgbBuffer[index * 3] = (uint8_t)(((pixel >> 11) * 255 + 15) / 31);
+        rgbBuffer[index * 3 + 1] = (uint8_t)((((pixel >> 5) & 0x3f) * 255 + 31) / 63);
+        rgbBuffer[index * 3 + 2] = (uint8_t)(((pixel & 0x1f) * 255 + 15) / 31);
     }
-    SRAM_FREE(rowBuffer);
-    return writeResult;
+    encodeResult = tje_encode_with_func(GalleryJpegWrite, &writer, GALLERY_JPEG_QUALITY, width, height, 3, rgbBuffer);
+    EXT_FREE(rgbBuffer);
+    return (encodeResult != 0) && writer.writeResult;
 }

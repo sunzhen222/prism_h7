@@ -17,7 +17,7 @@ bool GalleryInit(void);
 bool GalleryGetPhotoCount(uint32_t *photoCount);
 /* Returns up to capacity photos, ordered from newest to oldest. */
 bool GalleryGetPhotoList(GalleryPhoto_t *photos, uint32_t capacity, uint32_t *photoCount);
-/* Photo names increase from photo_000001.bmp to photo_999999.bmp. */
+/* Photo names increase from photo_000001.jpg to photo_999999.jpg. */
 bool GalleryGetNextPhotoNumber(uint32_t *photoNumber);
 bool GallerySaveRgb565(const uint16_t *pixels, uint16_t width, uint16_t height, bool swapBytes, GalleryPhoto_t *photo);
 

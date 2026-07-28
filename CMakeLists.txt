@@ -222,6 +222,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${UI_THEMES_DIR}
     ${CTAES_DIR}
     ${MINIMP3_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/third/tinyjpeg
     ${CM_BACKTRACE_DIR}
     ${USB_DEVICE_DIR}/App
     ${USB_DEVICE_DIR}/Target
