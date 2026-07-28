@@ -68,17 +68,24 @@ void CameraProcess(void)
     }
     DcmiStartCapture(g_cameraFrameBuffer);
     WaitDcmiCaptureDone(CAMERA_CAPTURE_TIMEOUT_MS);
+
+    static bool snapButtonPressedLast = false;
+    bool snapButtonPressed = SnapButtonPressed();
+    if (snapButtonPressed) {
+        if (!snapButtonPressedLast) {
+            printf("Snap button pressed\n");
+        }
+        CameraDrawOsd(&img_camera_snap, 128, 380, 80);
+    } else {
+        CameraDrawOsd(&img_camera_snap, 128, 380, 100);
+    }
+    snapButtonPressedLast = snapButtonPressed;
     if (BackButtonPressed()) {
         CameraDrawOsd(&img_back, 16, 16, 70);
         PubValueMsg(UI_MSG_CAMERA_STOP, 0);
         PubValueMsg(UI_MSG_HOME, 0);
     } else {
         CameraDrawOsd(&img_back, 16, 16, 100);
-    }
-    if (SnapButtonPressed()) {
-        CameraDrawOsd(&img_camera_snap, 128, 380, 80);
-    } else {
-        CameraDrawOsd(&img_camera_snap, 128, 380, 100);
     }
 
     ASSERT(LcdDrawDma(0, 0, LCD_DISPLAY_WIDTH - 1, LCD_DISPLAY_HEIGHT - 1, g_cameraFrameBuffer, CameraLcdComplete, NULL));
@@ -214,8 +221,7 @@ static bool BackButtonPressed(void)
     if (!touchStatus->touch) {
         return false;
     }
-    if ((touchStatus->x >= 16) && (touchStatus->x <= 16 + img_back.header.w) &&
-            (touchStatus->y >= 16) && (touchStatus->y <= 16 + img_back.header.h)) {
+    if (touchStatus->x <= 60 && touchStatus->y <= 60) {
         return true;
     }
     return false;
