@@ -1,4 +1,5 @@
 #include "camera.h"
+#include "gallery.h"
 #include "drv_dcmi.h"
 #include "drv_gc0308.h"
 #include "drv_lcd.h"
@@ -27,6 +28,7 @@ static uint16_t CameraScaleRgb565(uint16_t color, uint16_t brightnessPercent);
 static uint16_t CameraBlendRgb565(uint16_t backgroundColor, uint16_t foregroundColor, uint8_t alpha);
 static bool BackButtonPressed(void);
 static bool SnapButtonPressed(void);
+static bool CameraTakePhoto(void);
 
 void CameraInit(void)
 {
@@ -73,7 +75,8 @@ void CameraProcess(void)
     bool snapButtonPressed = SnapButtonPressed();
     if (snapButtonPressed) {
         if (!snapButtonPressedLast) {
-            printf("Snap button pressed\n");
+            printf("snap button pressed\n");
+            CameraTakePhoto();
         }
         CameraDrawOsd(&img_camera_snap, 128, 380, 80);
     } else {
@@ -240,3 +243,16 @@ static bool SnapButtonPressed(void)
     return false;
 }
 
+static bool CameraTakePhoto(void)
+{
+    GalleryPhoto_t photo;
+    bool saved;
+
+    saved = GallerySaveRgb565(g_cameraFrameBuffer, DCMI_FRAME_WIDTH, DCMI_FRAME_HEIGHT, true, &photo);
+    if (saved) {
+        printf("photo saved: %s\n", photo.path);
+    } else {
+        printf("photo save failed\n");
+    }
+    return saved;
+}

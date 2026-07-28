@@ -1,5 +1,6 @@
 #include "startup.h"
 
+#include "gallery.h"
 #include "cmd_task.h"
 #include "at_command.h"
 #include "battery.h"
@@ -62,6 +63,7 @@ void Startup(void)
     I2sInit();
     RngInit();
     FsMount();
+    GalleryInit();
     SdInit();
     PsramInit();
     UserMsgInit();
