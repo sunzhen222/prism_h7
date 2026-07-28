@@ -8,6 +8,7 @@
 #include "stdio.h"
 #include "drv_button.h"
 #include "images_declare.h"
+#include "touch_task.h"
 
 #define CAMERA_CAPTURE_TIMEOUT_MS       1000
 #define CAMERA_LCD_TIMEOUT_MS           1000
@@ -22,7 +23,10 @@ static osSemaphoreId_t g_cameraLcdSemaphore;
 static void CameraLcdComplete(void *argument);
 static void CameraButtonReleaseHandler(void);
 static uint16_t CameraByteSwap16(uint16_t value);
+static uint16_t CameraScaleRgb565(uint16_t color, uint16_t brightnessPercent);
 static uint16_t CameraBlendRgb565(uint16_t backgroundColor, uint16_t foregroundColor, uint8_t alpha);
+static bool BackButtonPressed(void);
+static bool SnapButtonPressed(void);
 
 void CameraInit(void)
 {
@@ -64,7 +68,19 @@ void CameraProcess(void)
     }
     DcmiStartCapture(g_cameraFrameBuffer);
     WaitDcmiCaptureDone(CAMERA_CAPTURE_TIMEOUT_MS);
-    CameraDrawOsd(&img_camera_snap, 128, 380);
+    if (BackButtonPressed()) {
+        CameraDrawOsd(&img_back, 16, 16, 70);
+        PubValueMsg(UI_MSG_CAMERA_STOP, 0);
+        PubValueMsg(UI_MSG_HOME, 0);
+    } else {
+        CameraDrawOsd(&img_back, 16, 16, 100);
+    }
+    if (SnapButtonPressed()) {
+        CameraDrawOsd(&img_camera_snap, 128, 380, 80);
+    } else {
+        CameraDrawOsd(&img_camera_snap, 128, 380, 100);
+    }
+
     ASSERT(LcdDrawDma(0, 0, LCD_DISPLAY_WIDTH - 1, LCD_DISPLAY_HEIGHT - 1, g_cameraFrameBuffer, CameraLcdComplete, NULL));
     ASSERT(osSemaphoreAcquire(g_cameraLcdSemaphore, CAMERA_LCD_TIMEOUT_MS) == osOK);
     g_cameraFrameIndex++;
@@ -76,7 +92,7 @@ bool CameraIsWorking(void)
     return g_cameraWorking;
 }
 
-void CameraDrawOsd(const lv_image_dsc_t *image, int16_t x, int16_t y)
+void CameraDrawOsd(const lv_image_dsc_t *image, int16_t x, int16_t y, uint16_t brightnessPercent)
 {
     const uint8_t *colorData;
     const uint8_t *alphaData = NULL;
@@ -90,6 +106,9 @@ void CameraDrawOsd(const lv_image_dsc_t *image, int16_t x, int16_t y)
 
     if ((g_cameraFrameBuffer == NULL) || (image == NULL) || (image->data == NULL)) {
         return;
+    }
+    if (brightnessPercent > 100) {
+        brightnessPercent = 100;
     }
     if ((image->header.cf != LV_COLOR_FORMAT_RGB565) && (image->header.cf != LV_COLOR_FORMAT_RGB565A8)) {
         return;
@@ -138,6 +157,7 @@ void CameraDrawOsd(const lv_image_dsc_t *image, int16_t x, int16_t y)
             if (alpha == LV_OPA_TRANSP) {
                 continue;
             }
+            foregroundColor = CameraScaleRgb565(foregroundColor, brightnessPercent);
             if (alpha == LV_OPA_COVER) {
                 *destination = CameraByteSwap16(foregroundColor);
                 continue;
@@ -169,6 +189,15 @@ static uint16_t CameraByteSwap16(uint16_t value)
     return (uint16_t)((value << 8) | (value >> 8));
 }
 
+static uint16_t CameraScaleRgb565(uint16_t color, uint16_t brightnessPercent)
+{
+    uint32_t red = ((color >> 11) & 0x1f) * brightnessPercent / 100;
+    uint32_t green = ((color >> 5) & 0x3f) * brightnessPercent / 100;
+    uint32_t blue = (color & 0x1f) * brightnessPercent / 100;
+
+    return (uint16_t)((red << 11) | (green << 5) | blue);
+}
+
 static uint16_t CameraBlendRgb565(uint16_t backgroundColor, uint16_t foregroundColor, uint8_t alpha)
 {
     uint32_t inverseAlpha = 255 - alpha;
@@ -178,3 +207,30 @@ static uint16_t CameraBlendRgb565(uint16_t backgroundColor, uint16_t foregroundC
 
     return (uint16_t)((red << 11) | (green << 5) | blue);
 }
+
+static bool BackButtonPressed(void)
+{
+    TouchStatus_t *touchStatus = GetTouchStatus();
+    if (!touchStatus->touch) {
+        return false;
+    }
+    if ((touchStatus->x >= 16) && (touchStatus->x <= 16 + img_back.header.w) &&
+            (touchStatus->y >= 16) && (touchStatus->y <= 16 + img_back.header.h)) {
+        return true;
+    }
+    return false;
+}
+
+static bool SnapButtonPressed(void)
+{
+    TouchStatus_t *touchStatus = GetTouchStatus();
+    if (!touchStatus->touch) {
+        return false;
+    }
+    if ((touchStatus->x >= 128) && (touchStatus->x <= 128 + img_camera_snap.header.w) &&
+            (touchStatus->y >= 380) && (touchStatus->y <= 380 + img_camera_snap.header.h)) {
+        return true;
+    }
+    return false;
+}
+
