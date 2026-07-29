@@ -226,6 +226,7 @@ static void RunHomeApp(HomeApp_t app)
         break;
     case HOME_APP_GALLERY:
         printf("gallery button pressed\n");
+        EnterNewPage(&g_galleryPage);
         break;
     case HOME_APP_RECORDER:
         printf("recorder button pressed\n");

@@ -14,5 +14,6 @@ extern Page_t g_mqttChatSettingsPage;
 extern Page_t g_wifiPage;
 extern Page_t g_cameraPage;
 extern Page_t g_musicPage;
+extern Page_t g_galleryPage;
 
 #endif

@@ -63,9 +63,9 @@ void Startup(void)
     I2sInit();
     RngInit();
     FsMount();
-    GalleryInit();
     SdInit();
     PsramInit();
+    GalleryInit();
     UserMsgInit();
     DeviceSettingsInit();
     ButtonInit();
