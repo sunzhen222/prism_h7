@@ -115,6 +115,7 @@ void CreateAudioTask(void)
     };
 
     PlayMusicInit();
+    RecordAudioInit();
     g_audioQueue = osMessageQueueNew(1, sizeof(AudioCommand_t), NULL);
     ASSERT(g_audioQueue != NULL);
     g_audioEventFlags = osEventFlagsNew(NULL);

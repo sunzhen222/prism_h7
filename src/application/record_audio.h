@@ -22,6 +22,7 @@ typedef enum {
     RECORD_AUDIO_PROCESS_ERROR,
 } RecordAudioProcessResult_t;
 
+void RecordAudioInit(void);
 bool RecordAudio(uint32_t durationMs, const char *filePath);
 bool RecordAudioStart(const char *filePath, uint32_t maxDataSize);
 RecordAudioProcessResult_t RecordAudioProcess(void);

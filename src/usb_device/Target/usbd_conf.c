@@ -19,6 +19,8 @@
 /* USER CODE END Header */
 
 /* Includes ------------------------------------------------------------------*/
+#include <stdio.h>
+
 #include "stm32h7xx.h"
 #include "stm32h7xx_hal.h"
 #include "usbd_def.h"
@@ -202,6 +204,7 @@ static void PCD_SuspendCallback(PCD_HandleTypeDef *hpcd)
 void HAL_PCD_SuspendCallback(PCD_HandleTypeDef *hpcd)
 #endif /* USE_HAL_PCD_REGISTER_CALLBACKS */
 {
+    UsbMscStorageDisconnected();
     /* Inform USB library that core enters in suspend Mode. */
     USBD_LL_Suspend((USBD_HandleTypeDef*)hpcd->pData);
     __HAL_PCD_GATE_PHYCLOCK(hpcd);
@@ -226,9 +229,15 @@ static void PCD_ResumeCallback(PCD_HandleTypeDef *hpcd)
 void HAL_PCD_ResumeCallback(PCD_HandleTypeDef *hpcd)
 #endif /* USE_HAL_PCD_REGISTER_CALLBACKS */
 {
+    bool storageReady;
+
     /* USER CODE BEGIN 3 */
 
     /* USER CODE END 3 */
+    storageReady = UsbMscStorageMounted();
+    if (!storageReady) {
+        printf("usb storage resume mount failed\n");
+    }
     USBD_LL_Resume((USBD_HandleTypeDef*)hpcd->pData);
 }
 
