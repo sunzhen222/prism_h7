@@ -424,6 +424,9 @@ static void GalleryBackButtonEventHandler(lv_event_t *event)
 
 static void GalleryDeleteButtonEventHandler(lv_event_t *event)
 {
+#ifdef SIMULATOR
+    UNUSED(event);
+#else
     GalleryPageValues_t *values;
     lv_obj_t *background;
     uint32_t oldPhotoCount;
@@ -459,6 +462,7 @@ static void GalleryDeleteButtonEventHandler(lv_event_t *event)
     } else {
         GalleryCreateGrid(values);
     }
+#endif
 }
 
 static void GalleryFullScreenEventHandler(lv_event_t *event)

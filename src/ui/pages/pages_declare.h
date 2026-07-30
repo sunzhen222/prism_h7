@@ -15,5 +15,7 @@ extern Page_t g_wifiPage;
 extern Page_t g_cameraPage;
 extern Page_t g_musicPage;
 extern Page_t g_galleryPage;
+extern Page_t g_recorderPage;
+extern Page_t g_recordPlaybackPage;
 
 #endif

@@ -230,6 +230,7 @@ static void RunHomeApp(HomeApp_t app)
         break;
     case HOME_APP_RECORDER:
         printf("recorder button pressed\n");
+        EnterNewPage(&g_recorderPage);
         break;
     case HOME_APP_SCANNER:
         printf("scanner button pressed\n");

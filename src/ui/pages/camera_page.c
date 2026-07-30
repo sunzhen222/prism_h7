@@ -4,17 +4,23 @@
 #include "pages_declare.h"
 #include "ui_msg.h"
 #include "navigation_bar.h"
+#ifndef SIMULATOR
 #include "confirm_win.h"
+#endif
 #include "user_utils.h"
 #include "user_memory.h"
 #include "user_msg.h"
+#ifndef SIMULATOR
 #include "user_fs.h"
+#endif
 #include "play_music.h"
 #ifndef SIMULATOR
 #include "usb_task.h"
 #endif
 
+#ifndef SIMULATOR
 #define CAMERA_MIN_FREE_SPACE_BYTES             (2 * 1024 * 1024)
+#endif
 
 typedef struct {
     bool localStorageActive;
@@ -23,8 +29,10 @@ typedef struct {
 static void CameraPageInit(void);
 static void CameraPageDeinit(void);
 static void CameraPageMsgHandler(uint32_t code, void *data, uint32_t dataLen);
+#ifndef SIMULATOR
 static bool CameraStorageSpaceReady(void);
 static void CameraStorageWarningHandler(lv_event_t *event);
+#endif
 
 Page_t g_cameraPage = {
     .init = CameraPageInit,
@@ -48,10 +56,12 @@ static void CameraPageInit(void)
         printf("camera storage unavailable\n");
         return;
     }
+#ifndef SIMULATOR
     storageReady = CameraStorageSpaceReady();
     if (!storageReady) {
         return;
     }
+#endif
     PubValueMsg(UI_MSG_CAMERA_START, 0);
     PlayMusicPause();
 }
@@ -86,6 +96,7 @@ static void CameraPageMsgHandler(uint32_t code, void *data, uint32_t dataLen)
     //}
 }
 
+#ifndef SIMULATOR
 static bool CameraStorageSpaceReady(void)
 {
     ConfirmWin_t confirmWin = {0};
@@ -135,3 +146,4 @@ static void CameraStorageWarningHandler(lv_event_t *event)
         EnterPreviousPage();
     }
 }
+#endif
