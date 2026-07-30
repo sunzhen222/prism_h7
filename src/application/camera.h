@@ -6,8 +6,13 @@
 #include "stdbool.h"
 #include "lvgl.h"
 
+typedef enum {
+    CAMERA_MODE_PHOTO,
+    CAMERA_MODE_SCANNER,
+} CameraMode_t;
+
 void CameraInit(void);
-void StartCamera(void);
+void StartCamera(CameraMode_t mode);
 void StopCamera(void);
 void CameraProcess(void);
 bool CameraIsWorking(void);

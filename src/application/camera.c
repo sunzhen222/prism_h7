@@ -9,6 +9,7 @@
 #include "stdio.h"
 #include "drv_button.h"
 #include "images_declare.h"
+#include "qr_scanner.h"
 #include "audio_task.h"
 #include "sounds.h"
 #include "touch_task.h"
@@ -18,8 +19,12 @@
 #define CAMERA_LCD_TIMEOUT_MS           1000
 #define CAMERA_FRAME_PIXELS             (DCMI_FRAME_WIDTH * DCMI_FRAME_HEIGHT)
 #define CAMERA_FRAME_BYTES              (CAMERA_FRAME_PIXELS * sizeof(uint16_t))
+#define CAMERA_SCANNER_GUIDE_LENGTH      36
+#define CAMERA_SCANNER_GUIDE_THICKNESS   3
+#define CAMERA_SCANNER_GUIDE_COLOR       0x07e0
 
 static bool g_cameraWorking = false;
+static CameraMode_t g_cameraMode = CAMERA_MODE_PHOTO;
 static uint16_t *g_cameraFrameBuffer = NULL;
 static uint32_t g_cameraFrameIndex = 0;
 static osSemaphoreId_t g_cameraLcdSemaphore;
@@ -32,6 +37,8 @@ static uint16_t CameraBlendRgb565(uint16_t backgroundColor, uint16_t foregroundC
 static bool BackButtonPressed(void);
 static bool SnapButtonPressed(void);
 static bool CameraTakePhoto(void);
+static void CameraDrawScannerGuide(void);
+static void CameraFillRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height, uint16_t color);
 
 void CameraInit(void)
 {
@@ -41,8 +48,9 @@ void CameraInit(void)
     RegisterButtonEvent(BUTTON_EVENT_RELEASE, CameraButtonReleaseHandler);
 }
 
-void StartCamera(void)
+void StartCamera(CameraMode_t mode)
 {
+    g_cameraMode = mode;
     g_cameraWorking = true;
     g_cameraFrameIndex = 0;
     LcdSetDmaByteSwap(true);
@@ -52,7 +60,7 @@ void StartCamera(void)
     }
     g_cameraFrameBuffer = EXT_MALLOC(CAMERA_FRAME_BYTES);
 
-    printf("Camera started\n");
+    printf("camera started\n");
 }
 
 void StopCamera(void)
@@ -65,28 +73,41 @@ void StopCamera(void)
 
 void CameraProcess(void)
 {
+    bool backButtonPressed;
+    bool cameraExist;
+
     if (!g_cameraWorking) {
         return;
     }
-    if (Gc0308Exist() == false) {
+    cameraExist = Gc0308Exist();
+    if (!cameraExist) {
         return;
     }
     DcmiStartCapture(g_cameraFrameBuffer);
     WaitDcmiCaptureDone(CAMERA_CAPTURE_TIMEOUT_MS);
 
-    static bool snapButtonPressedLast = false;
-    bool snapButtonPressed = SnapButtonPressed();
-    if (snapButtonPressed) {
-        if (!snapButtonPressedLast) {
-            printf("snap button pressed\n");
-            CameraTakePhoto();
-        }
-        CameraDrawOsd(&img_camera_snap, 128, 380, 80);
+    if (g_cameraMode == CAMERA_MODE_SCANNER) {
+        QrScannerSubmitFrame(g_cameraFrameBuffer, DCMI_FRAME_WIDTH, DCMI_FRAME_HEIGHT);
+        CameraDrawScannerGuide();
     } else {
-        CameraDrawOsd(&img_camera_snap, 128, 380, 100);
+        static bool snapButtonPressedLast = false;
+        bool snapButtonPressed;
+
+        snapButtonPressed = SnapButtonPressed();
+        if (snapButtonPressed) {
+            if (!snapButtonPressedLast) {
+                printf("snap button pressed\n");
+                CameraTakePhoto();
+            }
+            CameraDrawOsd(&img_camera_snap, 128, 380, 80);
+        } else {
+            CameraDrawOsd(&img_camera_snap, 128, 380, 100);
+        }
+        snapButtonPressedLast = snapButtonPressed;
     }
-    snapButtonPressedLast = snapButtonPressed;
-    if (BackButtonPressed()) {
+
+    backButtonPressed = BackButtonPressed();
+    if (backButtonPressed) {
         CameraDrawOsd(&img_back, 16, 16, 70);
         PubValueMsg(UI_MSG_CAMERA_STOP, 0);
         PubValueMsg(UI_MSG_HOME, 0);
@@ -275,4 +296,41 @@ static bool CameraTakePhoto(void)
         printf("photo save failed\n");
     }
     return saved;
+}
+
+static void CameraDrawScannerGuide(void)
+{
+    uint32_t x;
+    uint32_t y;
+    uint32_t right;
+    uint32_t bottom;
+
+    x = QR_SCANNER_IMAGE_X;
+    y = QR_SCANNER_IMAGE_Y;
+    right = x + QR_SCANNER_IMAGE_WIDTH - CAMERA_SCANNER_GUIDE_THICKNESS;
+    bottom = y + QR_SCANNER_IMAGE_HEIGHT - CAMERA_SCANNER_GUIDE_THICKNESS;
+
+    CameraFillRect(x, y, CAMERA_SCANNER_GUIDE_LENGTH, CAMERA_SCANNER_GUIDE_THICKNESS, CAMERA_SCANNER_GUIDE_COLOR);
+    CameraFillRect(x, y, CAMERA_SCANNER_GUIDE_THICKNESS, CAMERA_SCANNER_GUIDE_LENGTH, CAMERA_SCANNER_GUIDE_COLOR);
+    CameraFillRect(right - CAMERA_SCANNER_GUIDE_LENGTH + CAMERA_SCANNER_GUIDE_THICKNESS, y, CAMERA_SCANNER_GUIDE_LENGTH, CAMERA_SCANNER_GUIDE_THICKNESS, CAMERA_SCANNER_GUIDE_COLOR);
+    CameraFillRect(right, y, CAMERA_SCANNER_GUIDE_THICKNESS, CAMERA_SCANNER_GUIDE_LENGTH, CAMERA_SCANNER_GUIDE_COLOR);
+    CameraFillRect(x, bottom, CAMERA_SCANNER_GUIDE_LENGTH, CAMERA_SCANNER_GUIDE_THICKNESS, CAMERA_SCANNER_GUIDE_COLOR);
+    CameraFillRect(x, bottom - CAMERA_SCANNER_GUIDE_LENGTH + CAMERA_SCANNER_GUIDE_THICKNESS, CAMERA_SCANNER_GUIDE_THICKNESS, CAMERA_SCANNER_GUIDE_LENGTH, CAMERA_SCANNER_GUIDE_COLOR);
+    CameraFillRect(right - CAMERA_SCANNER_GUIDE_LENGTH + CAMERA_SCANNER_GUIDE_THICKNESS, bottom, CAMERA_SCANNER_GUIDE_LENGTH, CAMERA_SCANNER_GUIDE_THICKNESS, CAMERA_SCANNER_GUIDE_COLOR);
+    CameraFillRect(right, bottom - CAMERA_SCANNER_GUIDE_LENGTH + CAMERA_SCANNER_GUIDE_THICKNESS, CAMERA_SCANNER_GUIDE_THICKNESS, CAMERA_SCANNER_GUIDE_LENGTH, CAMERA_SCANNER_GUIDE_COLOR);
+}
+
+static void CameraFillRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height, uint16_t color)
+{
+    uint16_t frameColor;
+
+    frameColor = CameraByteSwap16(color);
+    for (uint32_t row = 0; row < height; row++) {
+        uint16_t *destination;
+
+        destination = g_cameraFrameBuffer + (y + row) * DCMI_FRAME_WIDTH + x;
+        for (uint32_t column = 0; column < width; column++) {
+            destination[column] = frameColor;
+        }
+    }
 }

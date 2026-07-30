@@ -234,6 +234,7 @@ static void RunHomeApp(HomeApp_t app)
         break;
     case HOME_APP_SCANNER:
         printf("scanner button pressed\n");
+        EnterNewPage(&g_scannerPage);
         break;
     case HOME_APP_SOUND_METER:
         printf("sound meter button pressed\n");

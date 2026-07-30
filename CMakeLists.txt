@@ -51,6 +51,7 @@ set(UI_THEMES_DIR "${UI_DIR}/themes")
 set(LVGL_DIR "${CMAKE_SOURCE_DIR}/third/lvgl")
 set(CTAES_DIR "${CMAKE_SOURCE_DIR}/third/ctaes")
 set(MINIMP3_DIR "${CMAKE_SOURCE_DIR}/third/minimp3")
+set(QUIRC_DIR "${CMAKE_SOURCE_DIR}/third/quirc/lib")
 
 if(CMAKE_BUILD_TYPE STREQUAL "simulator")
     include(simulator.cmake)
@@ -73,6 +74,15 @@ file(GLOB WIFI_FILES CONFIGURE_DEPENDS "${WIFI_DIR}/*.c")
 file(GLOB_RECURSE UI_FILES CONFIGURE_DEPENDS "${UI_DIR}/*.c")
 set(CTAES_FILES "${CTAES_DIR}/ctaes.c")
 set(MINIMP3_FILES "${MINIMP3_DIR}/minimp3.c")
+set(QUIRC_FILES
+    "${QUIRC_DIR}/quirc.c"
+    "${QUIRC_DIR}/identify.c"
+    "${QUIRC_DIR}/decode.c"
+    "${QUIRC_DIR}/version_db.c"
+)
+set_source_files_properties(${QUIRC_FILES}
+    PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-sign-compare;-Wno-type-limits"
+)
 file(GLOB USB_APP_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/App/*.c")
 file(GLOB USB_TARGET_FILES CONFIGURE_DEPENDS "${USB_DEVICE_DIR}/Target/*.c")
 file(GLOB CM_BACKTRACE_FILES CONFIGURE_DEPENDS "${CM_BACKTRACE_DIR}/*.c")
@@ -196,6 +206,7 @@ add_executable(${PROJECT_NAME}
     ${UI_FILES}
     ${CTAES_FILES}
     ${MINIMP3_FILES}
+    ${QUIRC_FILES}
     ${USB_APP_FILES}
     ${USB_TARGET_FILES}
     ${CM_BACKTRACE_FILES}
@@ -210,6 +221,10 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
     USE_HAL_DRIVER
     STM32H723xx
     USER_UTILS_ENABLE_CJSON
+    QUIRC_FLOAT_TYPE=float
+    QUIRC_USE_TGMATH
+    QUIRC_MAX_VERSION=10
+    QUIRC_MAX_PAYLOAD=768
     $<$<CONFIG:Debug>:DEBUG>
 )
 
@@ -236,6 +251,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${LVGL_DIR}/src/libs/tjpgd
     ${CTAES_DIR}
     ${MINIMP3_DIR}
+    ${QUIRC_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/third/tinyjpeg
     ${CM_BACKTRACE_DIR}
     ${USB_DEVICE_DIR}/App

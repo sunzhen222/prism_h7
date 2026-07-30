@@ -9,6 +9,13 @@ typedef struct {
     int8_t rssi;
 } UiMsgWifiStatus_t;
 
+#define UI_MSG_QR_TEXT_MAX_LENGTH 768
+
+typedef struct {
+    uint32_t length;
+    char text[UI_MSG_QR_TEXT_MAX_LENGTH + 1];
+} UiMsgQrResult_t;
+
 
 enum {
     UI_MSG_CODE_BATTERY_PERCENT = 0,
@@ -26,6 +33,7 @@ enum {
     UI_MSG_CODE_FLASH_SHA256_RESULT,
     UI_MSG_CODE_LOADING_SHOW,
     UI_MSG_CODE_LOADING_HIDE,
+    UI_MSG_CODE_QR_RESULT,
 };
 
 

@@ -1,6 +1,7 @@
 #include "page.h"
 #include "stdio.h"
 #include "lvgl.h"
+#include "camera.h"
 #include "pages_declare.h"
 #include "ui_msg.h"
 #include "navigation_bar.h"
@@ -62,7 +63,7 @@ static void CameraPageInit(void)
         return;
     }
 #endif
-    PubValueMsg(UI_MSG_CAMERA_START, 0);
+    PubValueMsg(UI_MSG_CAMERA_START, CAMERA_MODE_PHOTO);
     PlayMusicPause();
 }
 

@@ -31,6 +31,7 @@
 #include "mqtt_chat.h"
 #include "mp3_test.h"
 #include "mic_test.h"
+#include "qr_scanner.h"
 #include "audio_task.h"
 #include "software_version.h"
 #include "sounds.h"
@@ -67,6 +68,7 @@ void Startup(void)
     FsMount();
     SdInit();
     PsramInit();
+    QrScannerInit();
     GalleryInit();
     UserMsgInit();
     DeviceSettingsInit();

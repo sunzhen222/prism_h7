@@ -12,6 +12,7 @@
 #include "lora.h"
 #include "main.h"
 #include "mqtt_chat.h"
+#include "qr_scanner.h"
 #include "sd_card.h"
 #include "ui_msg.h"
 #include "user_assert.h"
@@ -138,6 +139,10 @@ static void BackgroundTask(void *argument)
 
         case BACKGROUND_MSG_UNLOCK_SCREEN:
             UnlockScreen();
+            break;
+
+        case BACKGROUND_MSG_QR_SCAN:
+            QrScannerProcess();
             break;
 
         default:

@@ -86,7 +86,7 @@ static void UiTask(void *argument)
 
             case UI_MSG_CAMERA_START:
                 osDelay(10);
-                StartCamera();
+                StartCamera((CameraMode_t)message.value);
                 break;
             case UI_MSG_CAMERA_STOP:
                 osDelay(10);
