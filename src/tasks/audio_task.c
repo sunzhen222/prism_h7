@@ -13,6 +13,7 @@
 #include "play_music.h"
 #include "record_audio.h"
 #include "user_assert.h"
+#include "user_fs.h"
 
 #define AUDIO_TASK_STACK_SIZE      (32 * 1024)
 #define AUDIO_EVENT_IDLE           0x01
@@ -24,6 +25,7 @@
     (MINIMP3_MAX_SAMPLES_PER_FRAME * MP3_DMA_FRAMES_PER_HALF)
 #define MP3_DMA_WAIT_TIMEOUT       1000
 #define MP3_PROFILE_REPORT_FRAMES  200
+#define WAV_HEADER_SIZE            44
 
 typedef struct {
     uint64_t readCycles;
@@ -55,12 +57,14 @@ typedef enum {
 
 typedef enum {
     AUDIO_COMMAND_PLAY_MP3,
+    AUDIO_COMMAND_PLAY_WAV,
     AUDIO_COMMAND_RECORD_WAV,
 } AudioCommandType_t;
 
 typedef struct {
     uint32_t version;
     uint32_t elapsedSeconds;
+    uint32_t elapsedDeciseconds;
     uint32_t fileOffset;
     uint32_t flashAddress;
     uint32_t flashSize;
@@ -73,7 +77,12 @@ typedef struct {
 static void AudioTask(void *argument);
 static bool QueueAudioCommand(AudioCommand_t *command);
 static void PlayMp3(const AudioCommand_t *command);
+static void PlayWav(const AudioCommand_t *command);
 static void RecordWav(const AudioCommand_t *command);
+static int FillWavPcmHalf(FIL *file, uint32_t *remainingBytes, uint16_t channelCount, int16_t *pcmBuffer);
+static bool ReadWavHeader(FIL *file, uint32_t *sampleRate, uint16_t *channelCount, uint32_t *dataSize);
+static uint16_t ReadLe16(const uint8_t *data);
+static uint32_t ReadLe32(const uint8_t *data);
 static int FillMp3PcmHalf(Mp3Playback_t *playback,
                           mp3d_sample_t *pcmBuffer);
 static int DecodeNextMp3Frame(Mp3Playback_t *playback,
@@ -84,6 +93,7 @@ static void ConsumeMp3Input(uint32_t *validBytes, uint32_t consumedBytes);
 static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount,
                               int channelCount);
 static bool WaitMp3Dma(Mp3Profile_t *profile, uint32_t *freeHalf);
+static bool WaitAudioDma(uint32_t timeout, uint32_t *freeHalf);
 static void ResetMp3Profile(Mp3Profile_t *profile);
 static void PrintMp3Profile(Mp3Profile_t *profile, uint32_t audioFreq);
 
@@ -96,7 +106,7 @@ static volatile bool g_audioPauseRequested;
 static volatile bool g_audioStopRequested;
 static volatile bool g_recordKeepFile = true;
 static volatile AudioTaskRecordState_t g_audioRecordState = AUDIO_TASK_RECORD_IDLE;
-static bool g_mp3DmaPaused;
+static bool g_audioDmaPaused;
 static StaticTask_t g_audioTaskControlBlock;
 static uint8_t g_audioTaskStack[AUDIO_TASK_STACK_SIZE]               __attribute__((section(".axi_ram.audio_stack"), aligned(32)));
 static mp3dec_t g_mp3Decoder                                        __attribute__((section(".axi_ram.mp3_decoder"), aligned(32)));
@@ -175,6 +185,26 @@ bool AudioTaskPlayFlash(uint32_t flashAddress, uint32_t size)
     command.sourceType = MP3_SOURCE_FLASH;
     command.flashAddress = flashAddress;
     command.flashSize = size;
+    return QueueAudioCommand(&command);
+}
+
+bool AudioTaskPlayWav(const char *path, uint32_t elapsedDeciseconds)
+{
+    AudioCommand_t command;
+    size_t pathLength;
+
+    if (path == NULL) {
+        return false;
+    }
+    pathLength = strlen(path);
+    if (pathLength >= sizeof(command.path)) {
+        return false;
+    }
+
+    memset(&command, 0, sizeof(command));
+    command.commandType = AUDIO_COMMAND_PLAY_WAV;
+    command.elapsedDeciseconds = elapsedDeciseconds;
+    memcpy(command.path, path, pathLength + 1);
     return QueueAudioCommand(&command);
 }
 
@@ -299,13 +329,15 @@ static void AudioTask(void *argument)
 
         g_audioStopRequested = false;
         g_audioPauseRequested = false;
-        g_mp3DmaPaused = false;
+        g_audioDmaPaused = false;
         commandCurrent = command.version == g_audioCommandVersion;
         osMutexRelease(g_audioControlMutex);
 
         if (commandCurrent) {
             if (command.commandType == AUDIO_COMMAND_RECORD_WAV) {
                 RecordWav(&command);
+            } else if (command.commandType == AUDIO_COMMAND_PLAY_WAV) {
+                PlayWav(&command);
             } else {
                 PlayMp3(&command);
             }
@@ -386,6 +418,247 @@ static void RecordWav(const AudioCommand_t *command)
     } else {
         g_audioRecordState = AUDIO_TASK_RECORD_COMPLETED;
     }
+}
+
+static void PlayWav(const AudioCommand_t *command)
+{
+    FIL file;
+    FRESULT fileResult;
+    uint32_t sampleRate;
+    uint32_t dataSize;
+    uint32_t remainingBytes;
+    uint32_t startFrame;
+    uint32_t startOffset;
+    uint32_t freeHalf;
+    uint16_t channelCount;
+    uint16_t dmaSampleCount;
+    int halfFrames[2];
+    bool halfHasAudio[2];
+    bool headerReady;
+    bool audioReady;
+    bool dmaReady;
+    bool waitOk;
+    bool stopOk;
+    bool fileOpen;
+    bool accessReady;
+    uint32_t activeHalves;
+
+    fileOpen = false;
+    accessReady = FsMcuAccessBegin();
+    if (!accessReady) {
+        printf("wav storage access failed\n");
+        return;
+    }
+    fileResult = f_open(&file, command->path, FA_READ);
+    if (fileResult != FR_OK) {
+        FsMcuAccessEnd();
+        printf("wav open failed, path=%s, error=%u\n", command->path, (unsigned int)fileResult);
+        return;
+    }
+    fileOpen = true;
+    headerReady = ReadWavHeader(&file, &sampleRate, &channelCount, &dataSize);
+    if (!headerReady) {
+        FsMcuAccessEnd();
+        printf("wav format invalid, path=%s\n", command->path);
+        goto playback_end;
+    }
+
+    startFrame = (uint32_t)(((uint64_t)command->elapsedDeciseconds * sampleRate) / 10);
+    startOffset = startFrame * channelCount * sizeof(int16_t);
+    if (startOffset > dataSize) {
+        startOffset = dataSize;
+    }
+    fileResult = f_lseek(&file, WAV_HEADER_SIZE + startOffset);
+    FsMcuAccessEnd();
+    if (fileResult != FR_OK) {
+        printf("wav seek failed, error=%u\n", (unsigned int)fileResult);
+        goto playback_end;
+    }
+    remainingBytes = dataSize - startOffset;
+    if (remainingBytes == 0) {
+        goto playback_end;
+    }
+
+    audioReady = I2sSetAudioFreq(sampleRate);
+    if (!audioReady) {
+        printf("wav i2s config failed, hz=%lu\n", (unsigned long)sampleRate);
+        goto playback_end;
+    }
+
+    halfFrames[0] = FillWavPcmHalf(&file, &remainingBytes, channelCount, g_mp3PcmBuffer[0]);
+    if (halfFrames[0] <= 0) {
+        goto playback_end;
+    }
+    halfFrames[1] = FillWavPcmHalf(&file, &remainingBytes, channelCount, g_mp3PcmBuffer[1]);
+    if (halfFrames[1] < 0) {
+        goto playback_end;
+    }
+    halfHasAudio[0] = true;
+    halfHasAudio[1] = halfFrames[1] > 0;
+    activeHalves = halfHasAudio[1] ? 2 : 1;
+
+    dmaSampleCount = MP3_DMA_HALF_SAMPLE_CAPACITY * 2;
+    dmaReady = I2sStartDma(g_mp3PcmBuffer[0], dmaSampleCount);
+    if (!dmaReady) {
+        printf("wav i2s dma start failed\n");
+        goto playback_end;
+    }
+    printf("wav play started, path=%s\n", command->path);
+
+    while (activeHalves > 0) {
+        waitOk = WaitAudioDma(MP3_DMA_WAIT_TIMEOUT, &freeHalf);
+        if (!waitOk) {
+            if (!g_audioStopRequested) {
+                printf("wav i2s dma wait failed\n");
+            }
+            break;
+        }
+        if (halfHasAudio[freeHalf]) {
+            halfHasAudio[freeHalf] = false;
+            activeHalves--;
+        }
+        halfFrames[freeHalf] = FillWavPcmHalf(&file, &remainingBytes, channelCount, g_mp3PcmBuffer[freeHalf]);
+        if (halfFrames[freeHalf] < 0) {
+            break;
+        }
+        if (halfFrames[freeHalf] > 0) {
+            halfHasAudio[freeHalf] = true;
+            activeHalves++;
+        }
+    }
+
+    stopOk = I2sStopDma();
+    if (!stopOk) {
+        printf("wav i2s dma stop failed\n");
+    }
+    printf("wav play stopped, path=%s\n", command->path);
+
+playback_end:
+    if (fileOpen) {
+        accessReady = FsMcuAccessBegin();
+        if (accessReady) {
+            fileResult = f_close(&file);
+            FsMcuAccessEnd();
+            if (fileResult != FR_OK) {
+                printf("wav close failed, error=%u\n", (unsigned int)fileResult);
+            }
+        } else {
+            printf("wav storage close access failed\n");
+        }
+    }
+}
+
+static int FillWavPcmHalf(FIL *file, uint32_t *remainingBytes, uint16_t channelCount, int16_t *pcmBuffer)
+{
+    FRESULT fileResult;
+    UINT readBytes;
+    uint32_t frameCapacity;
+    uint32_t frameCount;
+    uint32_t readSize;
+    uint32_t sampleIndex;
+    uint32_t outputSampleCount;
+    uint8_t volume;
+    bool accessReady;
+
+    memset(pcmBuffer, 0, MP3_DMA_HALF_SAMPLE_CAPACITY * sizeof(*pcmBuffer));
+    if (*remainingBytes == 0) {
+        I2sPrepareDmaBuffer(pcmBuffer, MP3_DMA_HALF_SAMPLE_CAPACITY);
+        return 0;
+    }
+
+    frameCapacity = MP3_DMA_HALF_SAMPLE_CAPACITY / 2;
+    readSize = frameCapacity * channelCount * sizeof(int16_t);
+    if (readSize > *remainingBytes) {
+        readSize = *remainingBytes;
+    }
+    accessReady = FsMcuAccessBegin();
+    if (!accessReady) {
+        printf("wav storage read access failed\n");
+        return -1;
+    }
+    fileResult = f_read(file, g_mp3InputBuffer, readSize, &readBytes);
+    FsMcuAccessEnd();
+    if (fileResult != FR_OK) {
+        printf("wav read failed, error=%u\n", (unsigned int)fileResult);
+        return -1;
+    }
+    if ((readBytes == 0) || ((readBytes % (channelCount * sizeof(int16_t))) != 0)) {
+        printf("wav data truncated\n");
+        return -1;
+    }
+    *remainingBytes -= readBytes;
+    frameCount = readBytes / (channelCount * sizeof(int16_t));
+    outputSampleCount = frameCount * 2;
+    if (channelCount == 1) {
+        const int16_t *inputSamples;
+
+        inputSamples = (const int16_t *)g_mp3InputBuffer;
+        for (sampleIndex = 0; sampleIndex < frameCount; sampleIndex++) {
+            pcmBuffer[sampleIndex * 2] = inputSamples[sampleIndex];
+            pcmBuffer[sampleIndex * 2 + 1] = inputSamples[sampleIndex];
+        }
+    } else {
+        memcpy(pcmBuffer, g_mp3InputBuffer, outputSampleCount * sizeof(*pcmBuffer));
+    }
+
+    volume = PlayMusicGetVolume();
+    if (volume < 100) {
+        for (sampleIndex = 0; sampleIndex < outputSampleCount; sampleIndex++) {
+            int32_t scaledSample;
+
+            scaledSample = (int32_t)pcmBuffer[sampleIndex] * volume / 100;
+            pcmBuffer[sampleIndex] = (int16_t)scaledSample;
+        }
+    }
+    I2sPrepareDmaBuffer(pcmBuffer, MP3_DMA_HALF_SAMPLE_CAPACITY);
+    return (int)frameCount;
+}
+
+static bool ReadWavHeader(FIL *file, uint32_t *sampleRate, uint16_t *channelCount, uint32_t *dataSize)
+{
+    uint8_t header[WAV_HEADER_SIZE];
+    FRESULT fileResult;
+    UINT readBytes;
+    FSIZE_t fileSize;
+    uint16_t audioFormat;
+    uint16_t bitsPerSample;
+    uint16_t blockAlign;
+    uint32_t byteRate;
+    int riffCompare;
+    int waveCompare;
+    int formatCompare;
+    int dataCompare;
+
+    fileResult = f_read(file, header, sizeof(header), &readBytes);
+    if ((fileResult != FR_OK) || (readBytes != sizeof(header))) {
+        return false;
+    }
+    fileSize = f_size(file);
+    riffCompare = memcmp(&header[0], "RIFF", 4);
+    waveCompare = memcmp(&header[8], "WAVE", 4);
+    formatCompare = memcmp(&header[12], "fmt ", 4);
+    dataCompare = memcmp(&header[36], "data", 4);
+    audioFormat = ReadLe16(&header[20]);
+    *channelCount = ReadLe16(&header[22]);
+    *sampleRate = ReadLe32(&header[24]);
+    byteRate = ReadLe32(&header[28]);
+    blockAlign = ReadLe16(&header[32]);
+    bitsPerSample = ReadLe16(&header[34]);
+    *dataSize = ReadLe32(&header[40]);
+    return (riffCompare == 0) && (waveCompare == 0) && (formatCompare == 0) && (dataCompare == 0) &&
+           (audioFormat == 1) && ((*channelCount == 1) || (*channelCount == 2)) && (*sampleRate > 0) &&
+           (bitsPerSample == 16) && (blockAlign == *channelCount * sizeof(int16_t)) &&
+           (byteRate == *sampleRate * blockAlign) && (*dataSize <= fileSize - WAV_HEADER_SIZE);
+}
+
+static uint16_t ReadLe16(const uint8_t *data)
+{
+    return (uint16_t)data[0] | ((uint16_t)data[1] << 8);
+}
+
+static uint32_t ReadLe32(const uint8_t *data)
+{
+    return (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
 }
 
 static void PlayMp3(const AudioCommand_t *command)
@@ -766,34 +1039,41 @@ static bool WaitMp3Dma(Mp3Profile_t *profile, uint32_t *freeHalf)
     uint32_t startCycles;
     uint32_t elapsedCycles;
     bool waitOk;
+
+    startCycles = DWT->CYCCNT;
+    waitOk = WaitAudioDma(MP3_DMA_WAIT_TIMEOUT, freeHalf);
+    elapsedCycles = DWT->CYCCNT - startCycles;
+    profile->waitCycles += elapsedCycles;
+    return waitOk;
+}
+
+static bool WaitAudioDma(uint32_t timeout, uint32_t *freeHalf)
+{
+    bool waitOk;
     bool pauseOk;
     bool resumeOk;
 
     while (g_audioPauseRequested && !g_audioStopRequested) {
-        if (!g_mp3DmaPaused) {
+        if (!g_audioDmaPaused) {
             pauseOk = I2sPauseDma();
             if (!pauseOk) {
                 return false;
             }
-            g_mp3DmaPaused = true;
+            g_audioDmaPaused = true;
         }
         osDelay(20);
     }
     if (g_audioStopRequested) {
         return false;
     }
-    if (g_mp3DmaPaused) {
+    if (g_audioDmaPaused) {
         resumeOk = I2sResumeDma();
         if (!resumeOk) {
             return false;
         }
-        g_mp3DmaPaused = false;
+        g_audioDmaPaused = false;
     }
-
-    startCycles = DWT->CYCCNT;
-    waitOk = I2sWaitDma(MP3_DMA_WAIT_TIMEOUT, freeHalf);
-    elapsedCycles = DWT->CYCCNT - startCycles;
-    profile->waitCycles += elapsedCycles;
+    waitOk = I2sWaitDma(timeout, freeHalf);
     return waitOk;
 }
 

@@ -480,6 +480,7 @@ static void CenterButtonEventHandler(lv_event_t *event)
 {
     RecorderPageValues_t *values;
 #ifndef SIMULATOR
+    bool playbackQueued;
     bool started;
 #endif
 
@@ -505,9 +506,19 @@ static void CenterButtonEventHandler(lv_event_t *event)
 #endif
         values->state = RECORDER_STATE_RECORDING;
     } else if (values->state == RECORDER_STATE_REVIEW) {
+#ifndef SIMULATOR
+        playbackQueued = AudioTaskPlayWav(values->recordPath, 0);
+        if (!playbackQueued) {
+            ShowRecorderWarning("Unable to play recording");
+            return;
+        }
+#endif
         values->playbackDeciseconds = 0;
         values->state = RECORDER_STATE_PLAYING;
     } else if (values->state == RECORDER_STATE_PLAYING) {
+#ifndef SIMULATOR
+        AudioTaskPause();
+#endif
         values->state = RECORDER_STATE_REVIEW;
     }
     UpdateRecorderDisplay(values);

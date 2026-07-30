@@ -19,6 +19,7 @@ void CreateAudioTask(void);
 bool AudioTaskPlay(const char *path);
 bool AudioTaskPlayFrom(const char *path, uint32_t elapsedSeconds, uint32_t fileOffset);
 bool AudioTaskPlayFlash(uint32_t flashAddress, uint32_t size);
+bool AudioTaskPlayWav(const char *path, uint32_t elapsedDeciseconds);
 bool AudioTaskRecord(const char *path, uint32_t maxDataSize);
 void AudioTaskPause(void);
 void AudioTaskResume(void);

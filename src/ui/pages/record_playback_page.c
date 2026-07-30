@@ -11,6 +11,7 @@
 #include "user_memory.h"
 #include "user_utils.h"
 #ifndef SIMULATOR
+#include "audio_task.h"
 #include "ff.h"
 #include "usb_task.h"
 #include "user_fs.h"
@@ -91,6 +92,7 @@ static bool PlaybackNameIsWav(const char *name);
 static void InsertPlaybackFile(PlaybackPageValues_t *values, const PlaybackFile_t *file);
 static uint16_t ReadLe16(const uint8_t *data);
 static uint32_t ReadLe32(const uint8_t *data);
+static bool StartPlayback(PlaybackPageValues_t *values);
 #endif
 
 Page_t g_recordPlaybackPage = {
@@ -147,6 +149,7 @@ static void PlaybackPageDeinit(void)
     }
 #ifndef SIMULATOR
     if (values->localStorageActive) {
+        AudioTaskStopAndWait(UINT32_MAX);
         resumeReady = UsbMscResumeFromLocalStorage();
         if (!resumeReady) {
             printf("recordings usb storage resume failed\n");
@@ -277,7 +280,7 @@ static bool ReadPlaybackFile(const char *name, PlaybackFile_t *file)
     memcpy(file->name, name, nameLength + 1);
     file->fileSize = (uint32_t)fileSize;
     file->sampleRate = sampleRate;
-    file->durationDeciseconds = (uint32_t)(((uint64_t)dataSize * 10) / byteRate);
+    file->durationDeciseconds = (uint32_t)(((uint64_t)dataSize * 10 + byteRate - 1) / byteRate);
     if (file->durationDeciseconds == 0) {
         file->durationDeciseconds = 1;
     }
@@ -550,6 +553,9 @@ static void SelectPlaybackFile(PlaybackPageValues_t *values, uint32_t fileIndex)
     if (fileIndex >= values->fileCount) {
         return;
     }
+#ifndef SIMULATOR
+    AudioTaskStop();
+#endif
     values->selectedIndex = fileIndex;
     values->elapsedDeciseconds = 0;
     values->waveformPhase = (uint16_t)(fileIndex * 41);
@@ -652,6 +658,9 @@ static void PlaybackPlayButtonEventHandler(lv_event_t *event)
 {
     PlaybackPageValues_t *values;
     const PlaybackFile_t *file;
+#ifndef SIMULATOR
+    bool playbackQueued;
+#endif
 
     values = lv_event_get_user_data(event);
     if (values->fileCount == 0) {
@@ -659,11 +668,25 @@ static void PlaybackPlayButtonEventHandler(lv_event_t *event)
     }
     file = &values->files[values->selectedIndex];
     if (values->state == PLAYBACK_STATE_PLAYING) {
+#ifndef SIMULATOR
+        AudioTaskPause();
+#endif
         values->state = PLAYBACK_STATE_PAUSED;
     } else {
         if (values->elapsedDeciseconds >= file->durationDeciseconds) {
             values->elapsedDeciseconds = 0;
         }
+#ifndef SIMULATOR
+        if (values->state == PLAYBACK_STATE_PAUSED) {
+            AudioTaskResume();
+            playbackQueued = true;
+        } else {
+            playbackQueued = StartPlayback(values);
+        }
+        if (!playbackQueued) {
+            return;
+        }
+#endif
         values->state = PLAYBACK_STATE_PLAYING;
     }
     UpdatePlaybackDisplay(values);
@@ -726,6 +749,21 @@ static void PlaybackSliderEventHandler(lv_event_t *event)
     }
     if (eventCode == LV_EVENT_RELEASED) {
         values->seeking = false;
+#ifndef SIMULATOR
+        if (values->state == PLAYBACK_STATE_PLAYING) {
+            bool playbackQueued;
+
+            playbackQueued = StartPlayback(values);
+            if (!playbackQueued) {
+                values->state = PLAYBACK_STATE_STOPPED;
+                UpdatePlaybackDisplay(values);
+            }
+        } else if (values->state == PLAYBACK_STATE_PAUSED) {
+            AudioTaskStop();
+            values->state = PLAYBACK_STATE_STOPPED;
+            UpdatePlaybackDisplay(values);
+        }
+#endif
     } else if (eventCode == LV_EVENT_PRESS_LOST) {
         values->seeking = false;
     }
@@ -759,6 +797,24 @@ static void PlaybackTimerHandler(lv_timer_t *timer)
         lv_obj_invalidate(values->waveform);
     }
 }
+
+#ifndef SIMULATOR
+static bool StartPlayback(PlaybackPageValues_t *values)
+{
+    char path[PLAYBACK_FILE_PATH_LENGTH];
+    const PlaybackFile_t *file;
+    int pathLength;
+    bool playbackQueued;
+
+    file = &values->files[values->selectedIndex];
+    pathLength = snprintf(path, sizeof(path), RECORD_AUDIO_DIRECTORY_PATH "/%s", file->name);
+    if ((pathLength < 0) || ((size_t)pathLength >= sizeof(path))) {
+        return false;
+    }
+    playbackQueued = AudioTaskPlayWav(path, values->elapsedDeciseconds);
+    return playbackQueued;
+}
+#endif
 
 static void PlaybackWaveformDrawHandler(lv_event_t *event)
 {
