@@ -8,6 +8,7 @@
 
 typedef struct {
     const char *text;
+    bool singleOk;
     lv_event_cb_t OkHandler;
     lv_event_cb_t CancelHandler;
 } ConfirmWin_t;

@@ -4,13 +4,17 @@
 #include "pages_declare.h"
 #include "ui_msg.h"
 #include "navigation_bar.h"
+#include "confirm_win.h"
 #include "user_utils.h"
 #include "user_memory.h"
 #include "user_msg.h"
+#include "user_fs.h"
 #include "play_music.h"
 #ifndef SIMULATOR
 #include "usb_task.h"
 #endif
+
+#define CAMERA_MIN_FREE_SPACE_BYTES             (2 * 1024 * 1024)
 
 typedef struct {
     bool localStorageActive;
@@ -19,6 +23,8 @@ typedef struct {
 static void CameraPageInit(void);
 static void CameraPageDeinit(void);
 static void CameraPageMsgHandler(uint32_t code, void *data, uint32_t dataLen);
+static bool CameraStorageSpaceReady(void);
+static void CameraStorageWarningHandler(lv_event_t *event);
 
 Page_t g_cameraPage = {
     .init = CameraPageInit,
@@ -40,6 +46,10 @@ static void CameraPageInit(void)
     lv_obj_set_user_data(GetPageBackground(), values);
     if (!storageReady) {
         printf("camera storage unavailable\n");
+        return;
+    }
+    storageReady = CameraStorageSpaceReady();
+    if (!storageReady) {
         return;
     }
     PubValueMsg(UI_MSG_CAMERA_START, 0);
@@ -74,4 +84,54 @@ static void CameraPageMsgHandler(uint32_t code, void *data, uint32_t dataLen)
     //default:
     //    break;
     //}
+}
+
+static bool CameraStorageSpaceReady(void)
+{
+    ConfirmWin_t confirmWin = {0};
+    lv_obj_t *pageBackground;
+    FATFS *fileSystem;
+    DWORD freeClusterCount;
+    FRESULT result;
+    uint32_t freeSpaceBytes;
+    bool accessReady;
+
+    accessReady = FsMcuAccessBegin();
+    if (!accessReady) {
+        printf("camera storage access failed\n");
+        return false;
+    }
+    result = f_getfree("0:", &freeClusterCount, &fileSystem);
+    FsMcuAccessEnd();
+    if (result != FR_OK) {
+        printf("camera storage capacity check failed, error=%u\n", (unsigned int)result);
+        return false;
+    }
+
+#if FF_MAX_SS == FF_MIN_SS
+    freeSpaceBytes = (uint32_t)freeClusterCount * fileSystem->csize * FF_MAX_SS;
+#else
+    freeSpaceBytes = (uint32_t)freeClusterCount * fileSystem->csize * fileSystem->ssize;
+#endif
+    printf("camera storage free space: %lu bytes\n", freeSpaceBytes);
+    if (freeSpaceBytes >= CAMERA_MIN_FREE_SPACE_BYTES) {
+        return true;
+    }
+    confirmWin.text = "Storage space is insufficient";
+    confirmWin.singleOk = true;
+    confirmWin.OkHandler = CameraStorageWarningHandler;
+    pageBackground = GetPageBackground();
+    lv_obj_update_layout(pageBackground);
+    CreateConfirmWin(pageBackground, &confirmWin);
+    return false;
+}
+
+static void CameraStorageWarningHandler(lv_event_t *event)
+{
+    lv_event_code_t code;
+
+    code = lv_event_get_code(event);
+    if (code == LV_EVENT_CLICKED) {
+        EnterPreviousPage();
+    }
 }

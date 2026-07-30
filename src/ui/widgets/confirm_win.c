@@ -10,6 +10,7 @@ static void DefaultCancelHandler(lv_event_t *e);
 lv_obj_t *CreateConfirmWin(lv_obj_t *parent, const ConfirmWin_t *desc)
 {
     lv_obj_t *bg, *win, *label, *btn, *img;
+    lv_event_cb_t singleOkHandler;
     int32_t labelHeight;
     int32_t winHeight;
     int32_t maxHeight;
@@ -45,7 +46,11 @@ lv_obj_t *CreateConfirmWin(lv_obj_t *parent, const ConfirmWin_t *desc)
     lv_obj_set_height(win, winHeight);
     lv_obj_align(label, LV_ALIGN_TOP_MID, 0, (winHeight - labelHeight - 50) / 2);
 
-    if (desc->OkHandler == NULL && desc->CancelHandler == NULL) {
+    if (desc->singleOk || ((desc->OkHandler == NULL) && (desc->CancelHandler == NULL))) {
+        singleOkHandler = desc->OkHandler;
+        if (singleOkHandler == NULL) {
+            singleOkHandler = DefaultCancelHandler;
+        }
         btn = lv_btn_create(win);
         lv_obj_set_size(btn, 60, 30);
         lv_obj_align(btn, LV_ALIGN_BOTTOM_MID, 0, -20);
@@ -53,7 +58,7 @@ lv_obj_t *CreateConfirmWin(lv_obj_t *parent, const ConfirmWin_t *desc)
         lv_image_set_src(img, LV_SYMBOL_OK);
         lv_obj_set_style_text_color(img, lv_color_white(), 0);
         lv_obj_align(img, LV_ALIGN_CENTER, 0, 0);
-        lv_obj_add_event_cb(btn, DefaultCancelHandler, LV_EVENT_CLICKED, bg);
+        lv_obj_add_event_cb(btn, singleOkHandler, LV_EVENT_CLICKED, bg);
     } else {
         btn = lv_btn_create(win);
         lv_obj_set_size(btn, 60, 30);
