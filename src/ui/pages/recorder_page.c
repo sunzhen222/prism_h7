@@ -1,18 +1,32 @@
 #include "page.h"
 
+#include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 
 #include "images_declare.h"
 #include "navigation_bar.h"
 #include "pages_declare.h"
+#include "play_music.h"
+#include "record_audio.h"
 #include "status_bar.h"
 #include "user_memory.h"
 #include "user_utils.h"
+#ifndef SIMULATOR
+#include "audio_task.h"
+#include "confirm_win.h"
+#include "ff.h"
+#include "usb_task.h"
+#include "user_fs.h"
+#endif
 
 #define RECORDER_TIMER_PERIOD_MS      100
+#define RECORDER_SPACE_REFRESH_TICKS  50
 #define RECORDER_WAVEFORM_BAR_COUNT   42
 #define RECORDER_WAVEFORM_HEIGHT      68
+#define RECORDER_PATH_LENGTH          64
+#define RECORDER_WAV_HEADER_SIZE      44
+#define RECORDER_MIN_FREE_SPACE_BYTES (2 * 1024 * 1024)
 #define RECORDER_ACCENT_COLOR         0xff4f70
 #define RECORDER_PURPLE_COLOR         0x7b61ff
 #define RECORDER_CYAN_COLOR           0x42d9c8
@@ -36,6 +50,7 @@ typedef struct {
     lv_obj_t *timeLabel;
     lv_obj_t *waveform;
     lv_obj_t *hintLabel;
+    lv_obj_t *spaceLabel;
     lv_obj_t *leftButton;
     lv_obj_t *leftIcon;
     lv_obj_t *leftCaption;
@@ -50,8 +65,12 @@ typedef struct {
     RecorderState_t state;
     uint32_t elapsedDeciseconds;
     uint32_t playbackDeciseconds;
+    uint32_t freeSpaceBytes;
     uint16_t waveformPhase;
-    uint16_t takeNumber;
+    uint16_t spaceRefreshTicks;
+    bool localStorageActive;
+    bool recordFilePending;
+    char recordPath[RECORDER_PATH_LENGTH];
 } RecorderPageValues_t;
 
 static void RecorderPageInit(void);
@@ -63,6 +82,7 @@ static lv_obj_t *CreateSideButton(lv_obj_t *parent, int32_t x, lv_obj_t **icon, 
 static void CreateCenterButton(RecorderPageValues_t *values, lv_obj_t *parent);
 static void UpdateRecorderDisplay(RecorderPageValues_t *values);
 static void UpdateRecorderTime(RecorderPageValues_t *values);
+static void UpdateRecorderSpace(RecorderPageValues_t *values);
 static void ResetRecorder(RecorderPageValues_t *values);
 static void SetControlVisible(lv_obj_t *button, lv_obj_t *caption, bool visible);
 static void RecorderBackButtonEventHandler(lv_event_t *event);
@@ -72,6 +92,12 @@ static void LeftButtonEventHandler(lv_event_t *event);
 static void RightButtonEventHandler(lv_event_t *event);
 static void RecorderTimerHandler(lv_timer_t *timer);
 static void WaveformDrawHandler(lv_event_t *event);
+#ifndef SIMULATOR
+static bool PrepareRecordingPath(RecorderPageValues_t *values);
+static bool StartRecording(RecorderPageValues_t *values);
+static void StopRecording(RecorderPageValues_t *values, bool keepFile, bool waitForStop);
+static void ShowRecorderWarning(const char *text);
+#endif
 
 Page_t g_recorderPage = {
     .init = RecorderPageInit,
@@ -84,11 +110,16 @@ static void RecorderPageInit(void)
 {
     RecorderPageValues_t *values;
     lv_obj_t *background;
+    bool storageReady = true;
 
+    PlayMusicPause();
     values = SRAM_MALLOC(sizeof(RecorderPageValues_t));
     memset(values, 0, sizeof(RecorderPageValues_t));
     values->state = RECORDER_STATE_READY;
-    values->takeNumber = 1;
+#ifndef SIMULATOR
+    storageReady = UsbMscSuspendForLocalStorage();
+#endif
+    values->localStorageActive = storageReady;
     background = GetPageBackground();
     lv_obj_set_user_data(background, values);
     lv_obj_set_style_bg_color(background, lv_color_black(), 0);
@@ -97,6 +128,7 @@ static void RecorderPageInit(void)
 
     CreateRecorderNavigationBar();
     CreateRecorderContent(values);
+    UpdateRecorderSpace(values);
     UpdateRecorderDisplay(values);
     values->uiTimer = lv_timer_create(RecorderTimerHandler, RECORDER_TIMER_PERIOD_MS, values);
 }
@@ -104,8 +136,22 @@ static void RecorderPageInit(void)
 static void RecorderPageDeinit(void)
 {
     RecorderPageValues_t *values;
+#ifndef SIMULATOR
+    bool resumeReady;
+#endif
 
     values = lv_obj_get_user_data(GetPageBackground());
+#ifndef SIMULATOR
+    if (values->recordFilePending) {
+        StopRecording(values, false, true);
+    }
+    if (values->localStorageActive) {
+        resumeReady = UsbMscResumeFromLocalStorage();
+        if (!resumeReady) {
+            printf("recorder usb storage resume failed\n");
+        }
+    }
+#endif
     if (values->uiTimer != NULL) {
         lv_timer_delete(values->uiTimer);
     }
@@ -212,6 +258,12 @@ static void CreateRecorderContent(RecorderPageValues_t *values)
     lv_obj_set_style_text_color(values->hintLabel, lv_color_hex(RECORDER_MUTED_TEXT_COLOR), 0);
     lv_obj_align(values->hintLabel, LV_ALIGN_TOP_MID, 0, 225);
 
+    values->spaceLabel = lv_label_create(content);
+    lv_obj_set_width(values->spaceLabel, 280);
+    lv_obj_set_style_text_align(values->spaceLabel, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(values->spaceLabel, lv_color_hex(RECORDER_CYAN_COLOR), 0);
+    lv_obj_align(values->spaceLabel, LV_ALIGN_TOP_MID, 0, 248);
+
     values->leftButton = CreateSideButton(content, -92, &values->leftIcon, &values->leftCaption);
     lv_obj_add_event_cb(values->leftButton, LeftButtonEventHandler, LV_EVENT_CLICKED, values);
     CreateCenterButton(values, content);
@@ -220,7 +272,7 @@ static void CreateRecorderContent(RecorderPageValues_t *values)
 
     values->playbackButton = lv_button_create(content);
     lv_obj_set_size(values->playbackButton, 190, 34);
-    lv_obj_align(values->playbackButton, LV_ALIGN_TOP_MID, 0, 347);
+    lv_obj_align(values->playbackButton, LV_ALIGN_TOP_MID, 0, 370);
     lv_obj_set_style_radius(values->playbackButton, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(values->playbackButton, lv_color_hex(0x211a38), 0);
     lv_obj_set_style_bg_color(values->playbackButton, lv_color_hex(0x352a59), LV_STATE_PRESSED);
@@ -240,7 +292,7 @@ static lv_obj_t *CreateSideButton(lv_obj_t *parent, int32_t x, lv_obj_t **icon, 
 
     button = lv_button_create(parent);
     lv_obj_set_size(button, 52, 52);
-    lv_obj_align(button, LV_ALIGN_TOP_MID, x, 267);
+    lv_obj_align(button, LV_ALIGN_TOP_MID, x, 292);
     lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(button, lv_color_hex(RECORDER_SURFACE_LIGHT_COLOR), 0);
     lv_obj_set_style_bg_color(button, lv_color_hex(0x393252), LV_STATE_PRESSED);
@@ -260,7 +312,7 @@ static void CreateCenterButton(RecorderPageValues_t *values, lv_obj_t *parent)
 {
     values->centerButton = lv_button_create(parent);
     lv_obj_set_size(values->centerButton, 82, 82);
-    lv_obj_align(values->centerButton, LV_ALIGN_TOP_MID, 0, 252);
+    lv_obj_align(values->centerButton, LV_ALIGN_TOP_MID, 0, 277);
     lv_obj_set_style_radius(values->centerButton, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(values->centerButton, lv_color_hex(0x171321), 0);
     lv_obj_set_style_border_color(values->centerButton, lv_color_hex(RECORDER_ACCENT_COLOR), 0);
@@ -382,6 +434,28 @@ static void UpdateRecorderTime(RecorderPageValues_t *values)
     lv_label_set_text_fmt(values->timeLabel, "%02lu:%02lu.%lu", (unsigned long)minutes, (unsigned long)seconds, (unsigned long)tenths);
 }
 
+static void UpdateRecorderSpace(RecorderPageValues_t *values)
+{
+#ifndef SIMULATOR
+    uint32_t availableTenths;
+    bool spaceReady;
+
+    if (!values->localStorageActive) {
+        lv_label_set_text(values->spaceLabel, "storage unavailable");
+        return;
+    }
+    spaceReady = FsGetFreeSpace("0:", &values->freeSpaceBytes);
+    if (!spaceReady) {
+        lv_label_set_text(values->spaceLabel, "storage unavailable");
+        return;
+    }
+    availableTenths = (uint32_t)(((uint64_t)values->freeSpaceBytes * 10) / (1024 * 1024));
+    lv_label_set_text_fmt(values->spaceLabel, "%lu.%lu MB available", (unsigned long)(availableTenths / 10), (unsigned long)(availableTenths % 10));
+#else
+    lv_label_set_text(values->spaceLabel, "storage simulation");
+#endif
+}
+
 static void ResetRecorder(RecorderPageValues_t *values)
 {
     values->state = RECORDER_STATE_READY;
@@ -405,15 +479,30 @@ static void SetControlVisible(lv_obj_t *button, lv_obj_t *caption, bool visible)
 static void CenterButtonEventHandler(lv_event_t *event)
 {
     RecorderPageValues_t *values;
+#ifndef SIMULATOR
+    bool started;
+#endif
 
     values = lv_event_get_user_data(event);
     if (values->state == RECORDER_STATE_READY) {
+#ifndef SIMULATOR
+        started = StartRecording(values);
+        if (!started) {
+            return;
+        }
+#endif
         values->elapsedDeciseconds = 0;
         values->playbackDeciseconds = 0;
         values->state = RECORDER_STATE_RECORDING;
     } else if (values->state == RECORDER_STATE_RECORDING) {
+#ifndef SIMULATOR
+        AudioTaskPause();
+#endif
         values->state = RECORDER_STATE_PAUSED;
     } else if (values->state == RECORDER_STATE_PAUSED) {
+#ifndef SIMULATOR
+        AudioTaskResume();
+#endif
         values->state = RECORDER_STATE_RECORDING;
     } else if (values->state == RECORDER_STATE_REVIEW) {
         values->playbackDeciseconds = 0;
@@ -449,6 +538,11 @@ static void LeftButtonEventHandler(lv_event_t *event)
     RecorderPageValues_t *values;
 
     values = lv_event_get_user_data(event);
+#ifndef SIMULATOR
+    if (values->recordFilePending) {
+        StopRecording(values, false, true);
+    }
+#endif
     ResetRecorder(values);
 }
 
@@ -461,18 +555,31 @@ static void RightButtonEventHandler(lv_event_t *event)
         if (values->elapsedDeciseconds == 0) {
             return;
         }
+#ifndef SIMULATOR
+        StopRecording(values, true, false);
+#endif
         values->state = RECORDER_STATE_REVIEW;
         values->playbackDeciseconds = 0;
         UpdateRecorderDisplay(values);
         return;
     }
     if ((values->state == RECORDER_STATE_REVIEW) || (values->state == RECORDER_STATE_PLAYING)) {
-        uint16_t savedTakeNumber;
+        const char *savedName;
 
-        savedTakeNumber = values->takeNumber;
-        values->takeNumber++;
+#ifndef SIMULATOR
+        AudioTaskStopAndWait(UINT32_MAX);
+        values->recordFilePending = false;
+        savedName = strrchr(values->recordPath, '/');
+        if (savedName == NULL) {
+            savedName = values->recordPath;
+        } else {
+            savedName++;
+        }
+#else
+        savedName = "rec_0001.wav";
+#endif
         ResetRecorder(values);
-        lv_label_set_text_fmt(values->hintLabel, "saved as rec_%04u.wav", savedTakeNumber);
+        lv_label_set_text_fmt(values->hintLabel, "saved as %s", savedName);
     }
 }
 
@@ -480,9 +587,27 @@ static void RecorderTimerHandler(lv_timer_t *timer)
 {
     RecorderPageValues_t *values;
     bool stateChanged;
+#ifndef SIMULATOR
+    AudioTaskRecordState_t recordState;
+#endif
 
     values = lv_timer_get_user_data(timer);
     stateChanged = false;
+#ifndef SIMULATOR
+    recordState = AudioTaskGetRecordState();
+    if (((values->state == RECORDER_STATE_RECORDING) || (values->state == RECORDER_STATE_PAUSED)) &&
+            (recordState == AUDIO_TASK_RECORD_SPACE_LIMIT)) {
+        values->state = RECORDER_STATE_REVIEW;
+        values->playbackDeciseconds = 0;
+        stateChanged = true;
+    } else if (((values->state == RECORDER_STATE_RECORDING) || (values->state == RECORDER_STATE_PAUSED)) &&
+               (recordState == AUDIO_TASK_RECORD_ERROR)) {
+        StopRecording(values, false, true);
+        ResetRecorder(values);
+        ShowRecorderWarning("Recording failed");
+        return;
+    }
+#endif
     if (values->state == RECORDER_STATE_RECORDING) {
         values->elapsedDeciseconds++;
         values->waveformPhase = (values->waveformPhase + 11) % 360;
@@ -498,6 +623,11 @@ static void RecorderTimerHandler(lv_timer_t *timer)
 
     if (stateChanged) {
         UpdateRecorderDisplay(values);
+#ifndef SIMULATOR
+        if (recordState == AUDIO_TASK_RECORD_SPACE_LIMIT) {
+            lv_label_set_text(values->hintLabel, "stopped to keep 2 MB free");
+        }
+#endif
     } else {
         UpdateRecorderTime(values);
         lv_obj_invalidate(values->waveform);
@@ -512,7 +642,127 @@ static void RecorderTimerHandler(lv_timer_t *timer)
     } else {
         lv_obj_set_style_border_opa(values->centerButton, LV_OPA_COVER, 0);
     }
+
+    values->spaceRefreshTicks++;
+    if (values->spaceRefreshTicks >= RECORDER_SPACE_REFRESH_TICKS) {
+        values->spaceRefreshTicks = 0;
+        UpdateRecorderSpace(values);
+    }
 }
+
+#ifndef SIMULATOR
+static bool PrepareRecordingPath(RecorderPageValues_t *values)
+{
+    FILINFO fileInfo;
+    FRESULT result;
+    uint32_t takeNumber;
+    bool accessReady;
+    bool pathReady;
+
+    accessReady = FsMcuAccessBegin();
+    if (!accessReady) {
+        return false;
+    }
+    result = f_stat(RECORD_AUDIO_DIRECTORY_PATH, &fileInfo);
+    if (result == FR_NO_FILE) {
+        result = f_mkdir(RECORD_AUDIO_DIRECTORY_PATH);
+    } else if ((result == FR_OK) && ((fileInfo.fattrib & AM_DIR) == 0)) {
+        result = FR_INVALID_NAME;
+    }
+    if (result != FR_OK) {
+        FsMcuAccessEnd();
+        return false;
+    }
+
+    pathReady = false;
+    for (takeNumber = 1; takeNumber <= 9999; takeNumber++) {
+        snprintf(values->recordPath, sizeof(values->recordPath), RECORD_AUDIO_DIRECTORY_PATH "/rec_%04lu.wav", (unsigned long)takeNumber);
+        result = f_stat(values->recordPath, &fileInfo);
+        if (result == FR_NO_FILE) {
+            pathReady = true;
+            break;
+        }
+        if (result != FR_OK) {
+            break;
+        }
+    }
+    FsMcuAccessEnd();
+    return pathReady;
+}
+
+static bool StartRecording(RecorderPageValues_t *values)
+{
+    uint32_t maxDataSize;
+    bool pathReady;
+    bool spaceReady;
+    bool recordQueued;
+
+    if (!values->localStorageActive) {
+        ShowRecorderWarning("Storage is unavailable");
+        return false;
+    }
+    pathReady = PrepareRecordingPath(values);
+    if (!pathReady) {
+        ShowRecorderWarning("Unable to create recording file");
+        return false;
+    }
+    spaceReady = FsGetFreeSpace("0:", &values->freeSpaceBytes);
+    if (!spaceReady) {
+        ShowRecorderWarning("Unable to check storage space");
+        return false;
+    }
+    if (values->freeSpaceBytes < RECORDER_MIN_FREE_SPACE_BYTES + RECORDER_WAV_HEADER_SIZE + sizeof(int16_t)) {
+        ShowRecorderWarning("Storage space is insufficient");
+        return false;
+    }
+
+    maxDataSize = values->freeSpaceBytes - RECORDER_MIN_FREE_SPACE_BYTES - RECORDER_WAV_HEADER_SIZE;
+    maxDataSize &= ~(uint32_t)(sizeof(int16_t) - 1);
+    recordQueued = AudioTaskRecord(values->recordPath, maxDataSize);
+    if (!recordQueued) {
+        ShowRecorderWarning("Unable to start recording");
+        return false;
+    }
+    values->recordFilePending = true;
+    values->spaceRefreshTicks = 0;
+    return true;
+}
+
+static void StopRecording(RecorderPageValues_t *values, bool keepFile, bool waitForStop)
+{
+    FRESULT result;
+    bool accessReady;
+
+    AudioTaskRecordStop(keepFile);
+    if (waitForStop) {
+        AudioTaskStopAndWait(UINT32_MAX);
+    }
+    if (!keepFile) {
+        accessReady = FsMcuAccessBegin();
+        if (accessReady) {
+            result = f_unlink(values->recordPath);
+            FsMcuAccessEnd();
+            if ((result != FR_OK) && (result != FR_NO_FILE)) {
+                printf("recorder file delete failed, error=%u\n", (unsigned int)result);
+            }
+        }
+        values->recordFilePending = false;
+        values->recordPath[0] = '\0';
+    }
+}
+
+static void ShowRecorderWarning(const char *text)
+{
+    ConfirmWin_t confirmWin = {0};
+    lv_obj_t *pageBackground;
+
+    confirmWin.text = text;
+    confirmWin.singleOk = true;
+    pageBackground = GetPageBackground();
+    lv_obj_update_layout(pageBackground);
+    CreateConfirmWin(pageBackground, &confirmWin);
+}
+#endif
 
 static void WaveformDrawHandler(lv_event_t *event)
 {

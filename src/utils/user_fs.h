@@ -18,6 +18,7 @@ bool FsMcuTakeOwnership(void);
 bool FsMcuStorageReady(void);
 bool FsMcuAccessBegin(void);
 void FsMcuAccessEnd(void);
+bool FsGetFreeSpace(const char *path, uint32_t *freeSpaceBytes);
 bool FsSdMount(void);
 void FsSdUnmount(void);
 bool FsSdIsMounted(void);

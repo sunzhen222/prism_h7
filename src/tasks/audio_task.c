@@ -1,4 +1,4 @@
-#include "music_task.h"
+#include "audio_task.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -11,10 +11,11 @@
 #include "main.h"
 #include "minimp3.h"
 #include "play_music.h"
+#include "record_audio.h"
 #include "user_assert.h"
 
-#define MUSIC_TASK_STACK_SIZE      (32 * 1024)
-#define MUSIC_EVENT_IDLE           0x01
+#define AUDIO_TASK_STACK_SIZE      (32 * 1024)
+#define AUDIO_EVENT_IDLE           0x01
 #define MP3_INPUT_BUFFER_SIZE      8192
 #define MP3_INPUT_REFILL_THRESHOLD 4096
 #define MP3_HEADER_SIZE            4
@@ -52,19 +53,27 @@ typedef enum {
     MP3_SOURCE_FLASH,
 } Mp3SourceType_t;
 
+typedef enum {
+    AUDIO_COMMAND_PLAY_MP3,
+    AUDIO_COMMAND_RECORD_WAV,
+} AudioCommandType_t;
+
 typedef struct {
     uint32_t version;
     uint32_t elapsedSeconds;
     uint32_t fileOffset;
     uint32_t flashAddress;
     uint32_t flashSize;
+    uint32_t maxRecordDataSize;
     Mp3SourceType_t sourceType;
+    AudioCommandType_t commandType;
     char path[PLAY_MUSIC_PATH_LENGTH];
-} MusicCommand_t;
+} AudioCommand_t;
 
-static void MusicTask(void *argument);
-static bool QueueMusicCommand(MusicCommand_t *command);
-static void PlayMp3(const MusicCommand_t *command);
+static void AudioTask(void *argument);
+static bool QueueAudioCommand(AudioCommand_t *command);
+static void PlayMp3(const AudioCommand_t *command);
+static void RecordWav(const AudioCommand_t *command);
 static int FillMp3PcmHalf(Mp3Playback_t *playback,
                           mp3d_sample_t *pcmBuffer);
 static int DecodeNextMp3Frame(Mp3Playback_t *playback,
@@ -78,52 +87,54 @@ static bool WaitMp3Dma(Mp3Profile_t *profile, uint32_t *freeHalf);
 static void ResetMp3Profile(Mp3Profile_t *profile);
 static void PrintMp3Profile(Mp3Profile_t *profile, uint32_t audioFreq);
 
-static osThreadId_t g_musicTaskId;
-static osMessageQueueId_t g_musicQueue;
-static osEventFlagsId_t g_musicEventFlags;
-static osMutexId_t g_musicControlMutex;
-static uint32_t g_musicCommandVersion;
-static volatile bool g_mp3PauseRequested;
-static volatile bool g_mp3StopRequested;
+static osThreadId_t g_audioTaskId;
+static osMessageQueueId_t g_audioQueue;
+static osEventFlagsId_t g_audioEventFlags;
+static osMutexId_t g_audioControlMutex;
+static uint32_t g_audioCommandVersion;
+static volatile bool g_audioPauseRequested;
+static volatile bool g_audioStopRequested;
+static volatile bool g_recordKeepFile = true;
+static volatile AudioTaskRecordState_t g_audioRecordState = AUDIO_TASK_RECORD_IDLE;
 static bool g_mp3DmaPaused;
-static StaticTask_t g_musicTaskControlBlock;
-static uint8_t g_musicTaskStack[MUSIC_TASK_STACK_SIZE]               __attribute__((section(".axi_ram.music_stack"), aligned(32)));
+static StaticTask_t g_audioTaskControlBlock;
+static uint8_t g_audioTaskStack[AUDIO_TASK_STACK_SIZE]               __attribute__((section(".axi_ram.audio_stack"), aligned(32)));
 static mp3dec_t g_mp3Decoder                                        __attribute__((section(".axi_ram.mp3_decoder"), aligned(32)));
 static uint8_t g_mp3InputBuffer[MP3_INPUT_BUFFER_SIZE]              __attribute__((section(".axi_ram.mp3_input"), aligned(32)));
 static mp3d_sample_t g_mp3PcmBuffer[2][MP3_DMA_HALF_SAMPLE_CAPACITY] __attribute__((section(".d2_ram.mp3_pcm"), aligned(32)));
 
-void CreateMusicTask(void)
+void CreateAudioTask(void)
 {
-    const osThreadAttr_t musicTaskAttributes = {
-        .name = "MusicTask",
-        .cb_mem = &g_musicTaskControlBlock,
-        .cb_size = sizeof(g_musicTaskControlBlock),
-        .stack_mem = g_musicTaskStack,
-        .stack_size = sizeof(g_musicTaskStack),
+    const osThreadAttr_t audioTaskAttributes = {
+        .name = "AudioTask",
+        .cb_mem = &g_audioTaskControlBlock,
+        .cb_size = sizeof(g_audioTaskControlBlock),
+        .stack_mem = g_audioTaskStack,
+        .stack_size = sizeof(g_audioTaskStack),
         .priority = osPriorityHigh1,
     };
 
     PlayMusicInit();
-    g_musicQueue = osMessageQueueNew(1, sizeof(MusicCommand_t), NULL);
-    ASSERT(g_musicQueue != NULL);
-    g_musicEventFlags = osEventFlagsNew(NULL);
-    ASSERT(g_musicEventFlags != NULL);
-    g_musicControlMutex = osMutexNew(NULL);
-    ASSERT(g_musicControlMutex != NULL);
-    osEventFlagsSet(g_musicEventFlags, MUSIC_EVENT_IDLE);
+    g_audioQueue = osMessageQueueNew(1, sizeof(AudioCommand_t), NULL);
+    ASSERT(g_audioQueue != NULL);
+    g_audioEventFlags = osEventFlagsNew(NULL);
+    ASSERT(g_audioEventFlags != NULL);
+    g_audioControlMutex = osMutexNew(NULL);
+    ASSERT(g_audioControlMutex != NULL);
+    osEventFlagsSet(g_audioEventFlags, AUDIO_EVENT_IDLE);
 
-    g_musicTaskId = osThreadNew(MusicTask, NULL, &musicTaskAttributes);
-    ASSERT(g_musicTaskId != NULL);
+    g_audioTaskId = osThreadNew(AudioTask, NULL, &audioTaskAttributes);
+    ASSERT(g_audioTaskId != NULL);
 }
 
-bool MusicTaskPlay(const char *path)
+bool AudioTaskPlay(const char *path)
 {
-    return MusicTaskPlayFrom(path, 0, 0);
+    return AudioTaskPlayFrom(path, 0, 0);
 }
 
-bool MusicTaskPlayFrom(const char *path, uint32_t elapsedSeconds, uint32_t fileOffset)
+bool AudioTaskPlayFrom(const char *path, uint32_t elapsedSeconds, uint32_t fileOffset)
 {
-    MusicCommand_t command;
+    AudioCommand_t command;
     size_t pathLength;
 
     if (path == NULL) {
@@ -136,16 +147,17 @@ bool MusicTaskPlayFrom(const char *path, uint32_t elapsedSeconds, uint32_t fileO
     }
 
     memset(&command, 0, sizeof(command));
+    command.commandType = AUDIO_COMMAND_PLAY_MP3;
     command.sourceType = MP3_SOURCE_FILE;
     command.elapsedSeconds = elapsedSeconds;
     command.fileOffset = fileOffset;
     memcpy(command.path, path, pathLength + 1);
-    return QueueMusicCommand(&command);
+    return QueueAudioCommand(&command);
 }
 
-bool MusicTaskPlayFlash(uint32_t flashAddress, uint32_t size)
+bool AudioTaskPlayFlash(uint32_t flashAddress, uint32_t size)
 {
-    MusicCommand_t command;
+    AudioCommand_t command;
     uint32_t flashOffset;
 
     if ((flashAddress < FLASH_BASE_ADDRESS) || (size == 0)) {
@@ -158,104 +170,224 @@ bool MusicTaskPlayFlash(uint32_t flashAddress, uint32_t size)
     }
 
     memset(&command, 0, sizeof(command));
+    command.commandType = AUDIO_COMMAND_PLAY_MP3;
     command.sourceType = MP3_SOURCE_FLASH;
     command.flashAddress = flashAddress;
     command.flashSize = size;
-    return QueueMusicCommand(&command);
+    return QueueAudioCommand(&command);
 }
 
-static bool QueueMusicCommand(MusicCommand_t *command)
+bool AudioTaskRecord(const char *path, uint32_t maxDataSize)
+{
+    AudioCommand_t command;
+    size_t pathLength;
+    bool queued;
+
+    if ((path == NULL) || (maxDataSize < sizeof(int16_t))) {
+        return false;
+    }
+    pathLength = strlen(path);
+    if (pathLength >= sizeof(command.path)) {
+        return false;
+    }
+
+    memset(&command, 0, sizeof(command));
+    command.commandType = AUDIO_COMMAND_RECORD_WAV;
+    command.maxRecordDataSize = maxDataSize;
+    memcpy(command.path, path, pathLength + 1);
+    g_recordKeepFile = true;
+    g_audioRecordState = AUDIO_TASK_RECORD_QUEUED;
+    queued = QueueAudioCommand(&command);
+    if (!queued) {
+        g_audioRecordState = AUDIO_TASK_RECORD_ERROR;
+    }
+    return queued;
+}
+
+static bool QueueAudioCommand(AudioCommand_t *command)
 {
     osStatus_t status;
 
-    status = osMutexAcquire(g_musicControlMutex, osWaitForever);
+    status = osMutexAcquire(g_audioControlMutex, osWaitForever);
     if (status != osOK) {
         return false;
     }
-    g_musicCommandVersion++;
-    g_mp3StopRequested = true;
-    g_mp3PauseRequested = false;
-    osMessageQueueReset(g_musicQueue);
+    g_audioCommandVersion++;
+    g_audioStopRequested = true;
+    g_audioPauseRequested = false;
+    osMessageQueueReset(g_audioQueue);
+    osEventFlagsClear(g_audioEventFlags, AUDIO_EVENT_IDLE);
 
-    command->version = g_musicCommandVersion;
-    status = osMessageQueuePut(g_musicQueue, command, 0, 0);
-    osMutexRelease(g_musicControlMutex);
+    command->version = g_audioCommandVersion;
+    status = osMessageQueuePut(g_audioQueue, command, 0, 0);
+    if (status != osOK) {
+        osEventFlagsSet(g_audioEventFlags, AUDIO_EVENT_IDLE);
+    }
+    osMutexRelease(g_audioControlMutex);
     return status == osOK;
 }
 
-void MusicTaskPause(void)
+void AudioTaskPause(void)
 {
-    g_mp3PauseRequested = true;
+    g_audioPauseRequested = true;
 }
 
-void MusicTaskResume(void)
+void AudioTaskResume(void)
 {
-    g_mp3PauseRequested = false;
+    g_audioPauseRequested = false;
 }
 
-void MusicTaskStop(void)
+void AudioTaskStop(void)
 {
     osStatus_t status;
 
-    status = osMutexAcquire(g_musicControlMutex, osWaitForever);
+    status = osMutexAcquire(g_audioControlMutex, osWaitForever);
     if (status != osOK) {
         return;
     }
 
-    g_musicCommandVersion++;
-    g_mp3StopRequested = true;
-    g_mp3PauseRequested = false;
-    osMessageQueueReset(g_musicQueue);
-    osMutexRelease(g_musicControlMutex);
+    g_audioCommandVersion++;
+    g_audioStopRequested = true;
+    g_audioPauseRequested = false;
+    osMutexRelease(g_audioControlMutex);
 }
 
-bool MusicTaskStopAndWait(uint32_t timeout)
+void AudioTaskRecordStop(bool keepFile)
+{
+    g_recordKeepFile = keepFile;
+    AudioTaskStop();
+}
+
+bool AudioTaskStopAndWait(uint32_t timeout)
 {
     uint32_t flags;
 
-    MusicTaskStop();
-    flags = osEventFlagsWait(g_musicEventFlags, MUSIC_EVENT_IDLE,
+    AudioTaskStop();
+    flags = osEventFlagsWait(g_audioEventFlags, AUDIO_EVENT_IDLE,
                              osFlagsWaitAny | osFlagsNoClear, timeout);
     return (flags & osFlagsError) == 0;
 }
 
-static void MusicTask(void *argument)
+AudioTaskRecordState_t AudioTaskGetRecordState(void)
 {
-    MusicCommand_t command;
+    return g_audioRecordState;
+}
+
+static void AudioTask(void *argument)
+{
+    AudioCommand_t command;
     osStatus_t status;
+    uint32_t queuedCommands;
     bool commandCurrent;
 
     (void)argument;
 
     for (;;) {
-        status = osMessageQueueGet(g_musicQueue, &command, NULL,
+        status = osMessageQueueGet(g_audioQueue, &command, NULL,
                                    osWaitForever);
         if (status != osOK) {
             continue;
         }
 
-        osEventFlagsClear(g_musicEventFlags, MUSIC_EVENT_IDLE);
-        status = osMutexAcquire(g_musicControlMutex, osWaitForever);
+        osEventFlagsClear(g_audioEventFlags, AUDIO_EVENT_IDLE);
+        status = osMutexAcquire(g_audioControlMutex, osWaitForever);
         if (status != osOK) {
-            osEventFlagsSet(g_musicEventFlags, MUSIC_EVENT_IDLE);
+            osEventFlagsSet(g_audioEventFlags, AUDIO_EVENT_IDLE);
             continue;
         }
 
-        g_mp3StopRequested = false;
-        g_mp3PauseRequested = false;
+        g_audioStopRequested = false;
+        g_audioPauseRequested = false;
         g_mp3DmaPaused = false;
-        commandCurrent = command.version == g_musicCommandVersion;
-        osMutexRelease(g_musicControlMutex);
+        commandCurrent = command.version == g_audioCommandVersion;
+        osMutexRelease(g_audioControlMutex);
 
         if (commandCurrent) {
-            PlayMp3(&command);
+            if (command.commandType == AUDIO_COMMAND_RECORD_WAV) {
+                RecordWav(&command);
+            } else {
+                PlayMp3(&command);
+            }
         }
 
-        osEventFlagsSet(g_musicEventFlags, MUSIC_EVENT_IDLE);
+        status = osMutexAcquire(g_audioControlMutex, osWaitForever);
+        if (status == osOK) {
+            queuedCommands = osMessageQueueGetCount(g_audioQueue);
+            if (queuedCommands == 0) {
+                osEventFlagsSet(g_audioEventFlags, AUDIO_EVENT_IDLE);
+            }
+            osMutexRelease(g_audioControlMutex);
+        }
     }
 }
 
-static void PlayMp3(const MusicCommand_t *command)
+static void RecordWav(const AudioCommand_t *command)
+{
+    RecordAudioProcessResult_t processResult;
+    bool started;
+    bool paused;
+    bool operationOk;
+    bool keepFile;
+
+    started = RecordAudioStart(command->path, command->maxRecordDataSize);
+    if (!started) {
+        g_audioRecordState = AUDIO_TASK_RECORD_ERROR;
+        printf("audio record start failed, error=%u\n", (unsigned int)RecordAudioGetLastError());
+        return;
+    }
+    g_audioRecordState = AUDIO_TASK_RECORDING;
+    paused = false;
+    keepFile = true;
+    processResult = RECORD_AUDIO_PROCESS_CONTINUE;
+
+    while (!g_audioStopRequested) {
+        if (g_audioPauseRequested && !paused) {
+            operationOk = RecordAudioPause();
+            if (!operationOk) {
+                processResult = RECORD_AUDIO_PROCESS_ERROR;
+                break;
+            }
+            paused = true;
+            g_audioRecordState = AUDIO_TASK_RECORD_PAUSED;
+        } else if (!g_audioPauseRequested && paused) {
+            operationOk = RecordAudioResume();
+            if (!operationOk) {
+                processResult = RECORD_AUDIO_PROCESS_ERROR;
+                break;
+            }
+            paused = false;
+            g_audioRecordState = AUDIO_TASK_RECORDING;
+        }
+
+        if (paused) {
+            osDelay(20);
+            continue;
+        }
+        processResult = RecordAudioProcess();
+        if (processResult != RECORD_AUDIO_PROCESS_CONTINUE) {
+            break;
+        }
+    }
+
+    if (g_audioStopRequested) {
+        keepFile = g_recordKeepFile;
+    } else if (processResult == RECORD_AUDIO_PROCESS_ERROR) {
+        keepFile = false;
+    }
+    operationOk = RecordAudioStop(keepFile);
+    if (!operationOk || (processResult == RECORD_AUDIO_PROCESS_ERROR)) {
+        g_audioRecordState = AUDIO_TASK_RECORD_ERROR;
+        printf("audio record stopped with error=%u\n", (unsigned int)RecordAudioGetLastError());
+    } else if (!keepFile) {
+        g_audioRecordState = AUDIO_TASK_RECORD_CANCELED;
+    } else if (processResult == RECORD_AUDIO_PROCESS_COMPLETE) {
+        g_audioRecordState = AUDIO_TASK_RECORD_SPACE_LIMIT;
+    } else {
+        g_audioRecordState = AUDIO_TASK_RECORD_COMPLETED;
+    }
+}
+
+static void PlayMp3(const AudioCommand_t *command)
 {
     FIL file;
     FRESULT fileResult;
@@ -343,7 +475,7 @@ static void PlayMp3(const MusicCommand_t *command)
         if (!waitOk) {
             printf("mp3 i2s dma wait failed\n");
         }
-        playbackCompleted = waitOk && !g_mp3StopRequested;
+        playbackCompleted = waitOk && !g_audioStopRequested;
         goto playback_end;
     }
 
@@ -376,7 +508,7 @@ static void PlayMp3(const MusicCommand_t *command)
             if (!waitOk) {
                 printf("mp3 i2s dma drain failed\n");
             }
-            playbackCompleted = waitOk && !g_mp3StopRequested;
+            playbackCompleted = waitOk && !g_audioStopRequested;
             break;
         }
     }
@@ -636,7 +768,7 @@ static bool WaitMp3Dma(Mp3Profile_t *profile, uint32_t *freeHalf)
     bool pauseOk;
     bool resumeOk;
 
-    while (g_mp3PauseRequested && !g_mp3StopRequested) {
+    while (g_audioPauseRequested && !g_audioStopRequested) {
         if (!g_mp3DmaPaused) {
             pauseOk = I2sPauseDma();
             if (!pauseOk) {
@@ -646,7 +778,7 @@ static bool WaitMp3Dma(Mp3Profile_t *profile, uint32_t *freeHalf)
         }
         osDelay(20);
     }
-    if (g_mp3StopRequested) {
+    if (g_audioStopRequested) {
         return false;
     }
     if (g_mp3DmaPaused) {

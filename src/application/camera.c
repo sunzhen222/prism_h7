@@ -9,7 +9,7 @@
 #include "stdio.h"
 #include "drv_button.h"
 #include "images_declare.h"
-#include "music_task.h"
+#include "audio_task.h"
 #include "sounds.h"
 #include "touch_task.h"
 #include "user_fs.h"
@@ -262,7 +262,7 @@ static bool CameraTakePhoto(void)
 
     soundsReady = SoundsIsReady();
     if (soundsReady) {
-        soundQueued = MusicTaskPlayFlash(SOUND_ADDRESS_SHUTTER_HARD, SOUND_SIZE_SHUTTER_HARD);
+        soundQueued = AudioTaskPlayFlash(SOUND_ADDRESS_SHUTTER_HARD, SOUND_SIZE_SHUTTER_HARD);
         if (!soundQueued) {
             printf("shutter sound queue failed\n");
         }

@@ -5,7 +5,7 @@
 
 #include "cmsis_os2.h"
 #include "ff.h"
-#include "music_task.h"
+#include "audio_task.h"
 #include "user_assert.h"
 #include "user_fs.h"
 #include "user_memory.h"
@@ -177,7 +177,7 @@ void PlayMusicClearTracks(void)
     LockMusic();
     g_musicState = PLAY_MUSIC_STOPPED;
     UnlockMusic();
-    MusicTaskStopAndWait(osWaitForever);
+    AudioTaskStopAndWait(osWaitForever);
     LockMusic();
     FreeTrackList();
     g_currentTrack = 0;
@@ -247,7 +247,7 @@ bool PlayMusicPlay(uint32_t index)
     g_currentTrack = index;
     UnlockMusic();
 
-    sent = MusicTaskPlay(path);
+    sent = AudioTaskPlay(path);
     return sent;
 }
 
@@ -302,7 +302,7 @@ void PlayMusicPause(void)
     if (g_musicState == PLAY_MUSIC_PLAYING) {
         g_musicState = PLAY_MUSIC_PAUSED;
         g_pausedTick = tick;
-        MusicTaskPause();
+        AudioTaskPause();
     }
     UnlockMusic();
 }
@@ -316,7 +316,7 @@ void PlayMusicResume(void)
     if (g_musicState == PLAY_MUSIC_PAUSED) {
         g_musicState = PLAY_MUSIC_PLAYING;
         g_pausedDuration += tick - g_pausedTick;
-        MusicTaskResume();
+        AudioTaskResume();
     }
     UnlockMusic();
 }
@@ -327,7 +327,7 @@ void PlayMusicStop(void)
     g_musicState = PLAY_MUSIC_STOPPED;
     g_playStartSeconds = 0;
     UnlockMusic();
-    MusicTaskStop();
+    AudioTaskStop();
 }
 
 PlayMusicState_t PlayMusicGetState(void)
@@ -386,7 +386,7 @@ bool PlayMusicSeek(uint32_t elapsedSeconds)
     CopyText(path, sizeof(path), node->path);
     UnlockMusic();
 
-    sent = MusicTaskPlayFrom(path, elapsedSeconds, fileOffset);
+    sent = AudioTaskPlayFrom(path, elapsedSeconds, fileOffset);
     return sent;
 }
 

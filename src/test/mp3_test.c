@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 
-#include "music_task.h"
+#include "audio_task.h"
 #include "test_cmd.h"
 
 static void Mp3TestFunc(int argc, char *argv[]);
@@ -21,7 +21,7 @@ static void Mp3TestFunc(int argc, char *argv[])
         return;
     }
 
-    sent = MusicTaskPlay(argv[0]);
+    sent = AudioTaskPlay(argv[0]);
     if (!sent) {
         printf("mp3 message send failed\n");
     }

@@ -1,15 +1,25 @@
 #include "page.h"
 
+#include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 
 #include "images_declare.h"
 #include "navigation_bar.h"
+#include "record_audio.h"
 #include "status_bar.h"
 #include "user_memory.h"
 #include "user_utils.h"
+#ifndef SIMULATOR
+#include "ff.h"
+#include "usb_task.h"
+#include "user_fs.h"
+#endif
 
-#define PLAYBACK_FILE_COUNT            10
+#define PLAYBACK_MAX_FILE_COUNT        10
+#define PLAYBACK_FILE_NAME_LENGTH      64
+#define PLAYBACK_FILE_PATH_LENGTH      96
+#define PLAYBACK_WAV_HEADER_SIZE       44
 #define PLAYBACK_TIMER_PERIOD_MS       100
 #define PLAYBACK_WAVEFORM_BAR_COUNT    42
 #define PLAYBACK_ACCENT_COLOR          0x7b61ff
@@ -26,8 +36,9 @@ typedef enum {
 } PlaybackState_t;
 
 typedef struct {
-    const char *name;
-    const char *date;
+    char name[PLAYBACK_FILE_NAME_LENGTH];
+    uint32_t fileSize;
+    uint32_t sampleRate;
     uint32_t durationDeciseconds;
 } PlaybackFile_t;
 
@@ -40,32 +51,25 @@ typedef struct {
     lv_obj_t *timeLabel;
     lv_obj_t *playButton;
     lv_obj_t *playIcon;
-    lv_obj_t *fileButtons[PLAYBACK_FILE_COUNT];
-    lv_obj_t *fileIcons[PLAYBACK_FILE_COUNT];
+    lv_obj_t *fileButtons[PLAYBACK_MAX_FILE_COUNT];
+    lv_obj_t *fileIcons[PLAYBACK_MAX_FILE_COUNT];
     lv_timer_t *uiTimer;
+    PlaybackFile_t files[PLAYBACK_MAX_FILE_COUNT];
     PlaybackState_t state;
+    uint32_t fileCount;
+    uint32_t totalFileCount;
     uint32_t selectedIndex;
     uint32_t elapsedDeciseconds;
     uint16_t waveformPhase;
+    bool localStorageActive;
+    bool fileListReady;
     bool seeking;
 } PlaybackPageValues_t;
-
-static const PlaybackFile_t g_playbackFiles[PLAYBACK_FILE_COUNT] = {
-    {"rec_0003.wav", "today 18:24", 423},
-    {"rec_0002.wav", "today 17:06", 781},
-    {"rec_0001.wav", "today 16:32", 94},
-    {"meeting_note.wav", "yesterday 21:15", 1256},
-    {"street_sound.wav", "yesterday 19:42", 368},
-    {"voice_memo_07.wav", "jul 28 14:08", 917},
-    {"interview_clip.wav", "jul 27 10:36", 1842},
-    {"idea_rough.wav", "jul 26 23:11", 152},
-    {"room_tone.wav", "jul 25 09:20", 603},
-    {"test_recording.wav", "jul 24 16:48", 247},
-};
 
 static void PlaybackPageInit(void);
 static void PlaybackPageDeinit(void);
 static void PlaybackPageMsgHandler(uint32_t code, void *data, uint32_t dataLen);
+static bool LoadPlaybackFiles(PlaybackPageValues_t *values);
 static void CreatePlaybackNavigationBar(void);
 static void CreatePlaybackPlayer(PlaybackPageValues_t *values);
 static void CreatePlaybackFileList(PlaybackPageValues_t *values);
@@ -81,6 +85,13 @@ static void PlaybackNextButtonEventHandler(lv_event_t *event);
 static void PlaybackSliderEventHandler(lv_event_t *event);
 static void PlaybackTimerHandler(lv_timer_t *timer);
 static void PlaybackWaveformDrawHandler(lv_event_t *event);
+#ifndef SIMULATOR
+static bool ReadPlaybackFile(const char *name, PlaybackFile_t *file);
+static bool PlaybackNameIsWav(const char *name);
+static void InsertPlaybackFile(PlaybackPageValues_t *values, const PlaybackFile_t *file);
+static uint16_t ReadLe16(const uint8_t *data);
+static uint32_t ReadLe32(const uint8_t *data);
+#endif
 
 Page_t g_recordPlaybackPage = {
     .init = PlaybackPageInit,
@@ -93,9 +104,19 @@ static void PlaybackPageInit(void)
 {
     PlaybackPageValues_t *values;
     lv_obj_t *background;
+    bool filesReady = false;
+    bool storageReady = true;
 
     values = SRAM_MALLOC(sizeof(PlaybackPageValues_t));
     memset(values, 0, sizeof(PlaybackPageValues_t));
+#ifndef SIMULATOR
+    storageReady = UsbMscSuspendForLocalStorage();
+#endif
+    values->localStorageActive = storageReady;
+    if (storageReady) {
+        filesReady = LoadPlaybackFiles(values);
+    }
+    values->fileListReady = filesReady;
     background = GetPageBackground();
     lv_obj_set_user_data(background, values);
     lv_obj_set_style_bg_color(background, lv_color_black(), 0);
@@ -105,18 +126,33 @@ static void PlaybackPageInit(void)
     CreatePlaybackNavigationBar();
     CreatePlaybackPlayer(values);
     CreatePlaybackFileList(values);
-    SelectPlaybackFile(values, 0);
+    if (values->fileCount > 0) {
+        SelectPlaybackFile(values, 0);
+    } else {
+        UpdatePlaybackDisplay(values);
+    }
     values->uiTimer = lv_timer_create(PlaybackTimerHandler, PLAYBACK_TIMER_PERIOD_MS, values);
 }
 
 static void PlaybackPageDeinit(void)
 {
     PlaybackPageValues_t *values;
+#ifndef SIMULATOR
+    bool resumeReady;
+#endif
 
     values = lv_obj_get_user_data(GetPageBackground());
     if (values->uiTimer != NULL) {
         lv_timer_delete(values->uiTimer);
     }
+#ifndef SIMULATOR
+    if (values->localStorageActive) {
+        resumeReady = UsbMscResumeFromLocalStorage();
+        if (!resumeReady) {
+            printf("recordings usb storage resume failed\n");
+        }
+    }
+#endif
     SRAM_FREE(values);
 }
 
@@ -126,6 +162,185 @@ static void PlaybackPageMsgHandler(uint32_t code, void *data, uint32_t dataLen)
     UNUSED(data);
     UNUSED(dataLen);
 }
+
+static bool LoadPlaybackFiles(PlaybackPageValues_t *values)
+{
+#ifdef SIMULATOR
+    values->fileCount = 0;
+    values->totalFileCount = 0;
+    return true;
+#else
+    DIR directory;
+    FILINFO fileInfo;
+    PlaybackFile_t file;
+    FRESULT result;
+    bool accessReady;
+    bool wavName;
+    bool fileReady;
+
+    values->fileCount = 0;
+    values->totalFileCount = 0;
+    accessReady = FsMcuAccessBegin();
+    if (!accessReady) {
+        return false;
+    }
+    result = f_opendir(&directory, RECORD_AUDIO_DIRECTORY_PATH);
+    if ((result == FR_NO_PATH) || (result == FR_NO_FILE)) {
+        FsMcuAccessEnd();
+        return true;
+    }
+    if (result != FR_OK) {
+        FsMcuAccessEnd();
+        return false;
+    }
+
+    for (;;) {
+        result = f_readdir(&directory, &fileInfo);
+        if ((result != FR_OK) || (fileInfo.fname[0] == '\0')) {
+            break;
+        }
+        if ((fileInfo.fattrib & AM_DIR) != 0) {
+            continue;
+        }
+        wavName = PlaybackNameIsWav(fileInfo.fname);
+        if (!wavName) {
+            continue;
+        }
+        fileReady = ReadPlaybackFile(fileInfo.fname, &file);
+        if (fileReady) {
+            values->totalFileCount++;
+            InsertPlaybackFile(values, &file);
+        }
+    }
+    f_closedir(&directory);
+    FsMcuAccessEnd();
+    return result == FR_OK;
+#endif
+}
+
+#ifndef SIMULATOR
+static bool ReadPlaybackFile(const char *name, PlaybackFile_t *file)
+{
+    FIL handle;
+    FRESULT result;
+    UINT readBytes;
+    FSIZE_t fileSize;
+    uint8_t header[PLAYBACK_WAV_HEADER_SIZE];
+    uint32_t sampleRate;
+    uint32_t byteRate;
+    uint32_t dataSize;
+    uint16_t audioFormat;
+    uint16_t channelCount;
+    uint16_t bitsPerSample;
+    char path[PLAYBACK_FILE_PATH_LENGTH];
+    size_t nameLength;
+    int riffCompare;
+    int waveCompare;
+    int formatCompare;
+    int dataCompare;
+    bool headerReady;
+
+    nameLength = strlen(name);
+    if (nameLength >= sizeof(file->name)) {
+        return false;
+    }
+    snprintf(path, sizeof(path), RECORD_AUDIO_DIRECTORY_PATH "/%s", name);
+    result = f_open(&handle, path, FA_READ);
+    if (result != FR_OK) {
+        return false;
+    }
+    fileSize = f_size(&handle);
+    result = f_read(&handle, header, sizeof(header), &readBytes);
+    f_close(&handle);
+    if ((result != FR_OK) || (readBytes != sizeof(header)) || (fileSize < sizeof(header))) {
+        return false;
+    }
+
+    riffCompare = memcmp(&header[0], "RIFF", 4);
+    waveCompare = memcmp(&header[8], "WAVE", 4);
+    formatCompare = memcmp(&header[12], "fmt ", 4);
+    dataCompare = memcmp(&header[36], "data", 4);
+    audioFormat = ReadLe16(&header[20]);
+    channelCount = ReadLe16(&header[22]);
+    sampleRate = ReadLe32(&header[24]);
+    byteRate = ReadLe32(&header[28]);
+    bitsPerSample = ReadLe16(&header[34]);
+    dataSize = ReadLe32(&header[40]);
+    headerReady = (riffCompare == 0) && (waveCompare == 0) && (formatCompare == 0) && (dataCompare == 0) &&
+                  (audioFormat == 1) && (channelCount > 0) && (sampleRate > 0) && (byteRate > 0) &&
+                  (bitsPerSample > 0) && (dataSize <= fileSize - sizeof(header));
+    if (!headerReady) {
+        return false;
+    }
+
+    memset(file, 0, sizeof(*file));
+    memcpy(file->name, name, nameLength + 1);
+    file->fileSize = (uint32_t)fileSize;
+    file->sampleRate = sampleRate;
+    file->durationDeciseconds = (uint32_t)(((uint64_t)dataSize * 10) / byteRate);
+    if (file->durationDeciseconds == 0) {
+        file->durationDeciseconds = 1;
+    }
+    return true;
+}
+
+static bool PlaybackNameIsWav(const char *name)
+{
+    size_t nameLength;
+    const char *suffix;
+    bool wavSuffix;
+
+    nameLength = strlen(name);
+    if (nameLength < 4) {
+        return false;
+    }
+    suffix = &name[nameLength - 4];
+    wavSuffix = (suffix[0] == '.') && ((suffix[1] == 'w') || (suffix[1] == 'W')) &&
+                ((suffix[2] == 'a') || (suffix[2] == 'A')) && ((suffix[3] == 'v') || (suffix[3] == 'V'));
+    return wavSuffix;
+}
+
+static void InsertPlaybackFile(PlaybackPageValues_t *values, const PlaybackFile_t *file)
+{
+    uint32_t insertIndex;
+    uint32_t moveIndex;
+    uint32_t newCount;
+    int nameCompare;
+
+    insertIndex = 0;
+    while (insertIndex < values->fileCount) {
+        nameCompare = strcmp(file->name, values->files[insertIndex].name);
+        if (nameCompare > 0) {
+            break;
+        }
+        insertIndex++;
+    }
+    if (insertIndex >= PLAYBACK_MAX_FILE_COUNT) {
+        return;
+    }
+    newCount = values->fileCount;
+    if (newCount < PLAYBACK_MAX_FILE_COUNT) {
+        newCount++;
+    }
+    moveIndex = newCount;
+    while (moveIndex > insertIndex + 1) {
+        values->files[moveIndex - 1] = values->files[moveIndex - 2];
+        moveIndex--;
+    }
+    values->files[insertIndex] = *file;
+    values->fileCount = newCount;
+}
+
+static uint16_t ReadLe16(const uint8_t *data)
+{
+    return (uint16_t)data[0] | ((uint16_t)data[1] << 8);
+}
+
+static uint32_t ReadLe32(const uint8_t *data)
+{
+    return (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
+}
+#endif
 
 static void CreatePlaybackNavigationBar(void)
 {
@@ -252,7 +467,7 @@ static void CreatePlaybackFileList(PlaybackPageValues_t *values)
     lv_obj_align(heading, LV_ALIGN_TOP_LEFT, 18, 226);
 
     countLabel = lv_label_create(values->content);
-    lv_label_set_text_fmt(countLabel, "%u FILES", (unsigned int)PLAYBACK_FILE_COUNT);
+    lv_label_set_text_fmt(countLabel, "%u FILES", (unsigned int)values->totalFileCount);
     lv_obj_set_style_text_color(countLabel, lv_color_hex(PLAYBACK_MUTED_TEXT_COLOR), 0);
     lv_obj_align(countLabel, LV_ALIGN_TOP_RIGHT, -18, 226);
 
@@ -263,10 +478,29 @@ static void CreatePlaybackFileList(PlaybackPageValues_t *values)
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
 
-    for (uint32_t index = 0; index < PLAYBACK_FILE_COUNT; index++) {
+    if (values->fileCount == 0) {
+        lv_obj_t *emptyLabel;
+        const char *emptyText;
+
+        if (!values->localStorageActive) {
+            emptyText = "storage unavailable";
+        } else if (!values->fileListReady) {
+            emptyText = "recordings load failed";
+        } else {
+            emptyText = "no recordings";
+        }
+        emptyLabel = lv_label_create(list);
+        lv_label_set_text(emptyLabel, emptyText);
+        lv_obj_set_style_text_color(emptyLabel, lv_color_hex(PLAYBACK_MUTED_TEXT_COLOR), 0);
+        lv_obj_center(emptyLabel);
+        return;
+    }
+
+    for (uint32_t index = 0; index < values->fileCount; index++) {
         lv_obj_t *title;
-        lv_obj_t *date;
+        lv_obj_t *detail;
         lv_obj_t *duration;
+        uint32_t sizeTenths;
         uint32_t totalSeconds;
 
         values->fileButtons[index] = lv_button_create(list);
@@ -293,16 +527,17 @@ static void CreatePlaybackFileList(PlaybackPageValues_t *values)
         lv_obj_remove_flag(title, LV_OBJ_FLAG_CLICKABLE);
 
         title = lv_label_create(values->fileButtons[index]);
-        lv_label_set_text(title, g_playbackFiles[index].name);
+        lv_label_set_text(title, values->files[index].name);
         lv_obj_set_style_text_color(title, lv_color_hex(PLAYBACK_TEXT_COLOR), 0);
         lv_obj_align(title, LV_ALIGN_TOP_LEFT, 39, 2);
 
-        date = lv_label_create(values->fileButtons[index]);
-        lv_label_set_text(date, g_playbackFiles[index].date);
-        lv_obj_set_style_text_color(date, lv_color_hex(PLAYBACK_MUTED_TEXT_COLOR), 0);
-        lv_obj_align(date, LV_ALIGN_BOTTOM_LEFT, 39, -2);
+        sizeTenths = (uint32_t)(((uint64_t)values->files[index].fileSize * 10 + 512) / 1024);
+        detail = lv_label_create(values->fileButtons[index]);
+        lv_label_set_text_fmt(detail, "%lu.%lu KB", (unsigned long)(sizeTenths / 10), (unsigned long)(sizeTenths % 10));
+        lv_obj_set_style_text_color(detail, lv_color_hex(PLAYBACK_MUTED_TEXT_COLOR), 0);
+        lv_obj_align(detail, LV_ALIGN_BOTTOM_LEFT, 39, -2);
 
-        totalSeconds = g_playbackFiles[index].durationDeciseconds / 10;
+        totalSeconds = values->files[index].durationDeciseconds / 10;
         duration = lv_label_create(values->fileButtons[index]);
         lv_label_set_text_fmt(duration, "%lu:%02lu", (unsigned long)(totalSeconds / 60), (unsigned long)(totalSeconds % 60));
         lv_obj_set_style_text_color(duration, lv_color_hex(PLAYBACK_MUTED_TEXT_COLOR), 0);
@@ -312,7 +547,7 @@ static void CreatePlaybackFileList(PlaybackPageValues_t *values)
 
 static void SelectPlaybackFile(PlaybackPageValues_t *values, uint32_t fileIndex)
 {
-    if (fileIndex >= PLAYBACK_FILE_COUNT) {
+    if (fileIndex >= values->fileCount) {
         return;
     }
     values->selectedIndex = fileIndex;
@@ -327,17 +562,29 @@ static void UpdatePlaybackDisplay(PlaybackPageValues_t *values)
     const PlaybackFile_t *file;
     uint32_t totalSeconds;
 
-    file = &g_playbackFiles[values->selectedIndex];
+    if (values->fileCount == 0) {
+        lv_label_set_text(values->titleLabel, "No recordings");
+        lv_label_set_text(values->metaLabel, "record a new file to get started");
+        lv_label_set_text(values->playIcon, LV_SYMBOL_PLAY);
+        lv_label_set_text(values->timeLabel, "0:00  /  0:00");
+        lv_slider_set_value(values->progressSlider, 0, LV_ANIM_OFF);
+        lv_obj_add_state(values->playButton, LV_STATE_DISABLED);
+        lv_obj_invalidate(values->waveform);
+        return;
+    }
+    lv_obj_remove_state(values->playButton, LV_STATE_DISABLED);
+
+    file = &values->files[values->selectedIndex];
     totalSeconds = file->durationDeciseconds / 10;
     lv_label_set_text(values->titleLabel, file->name);
-    lv_label_set_text_fmt(values->metaLabel, "WAV   " LV_SYMBOL_BULLET "   48 KHZ   " LV_SYMBOL_BULLET "   %lu:%02lu", (unsigned long)(totalSeconds / 60), (unsigned long)(totalSeconds % 60));
+    lv_label_set_text_fmt(values->metaLabel, "WAV   " LV_SYMBOL_BULLET "   %lu KHZ   " LV_SYMBOL_BULLET "   %lu:%02lu", (unsigned long)(file->sampleRate / 1000), (unsigned long)(totalSeconds / 60), (unsigned long)(totalSeconds % 60));
     if (values->state == PLAYBACK_STATE_PLAYING) {
         lv_label_set_text(values->playIcon, LV_SYMBOL_PAUSE);
     } else {
         lv_label_set_text(values->playIcon, LV_SYMBOL_PLAY);
     }
 
-    for (uint32_t index = 0; index < PLAYBACK_FILE_COUNT; index++) {
+    for (uint32_t index = 0; index < values->fileCount; index++) {
         if (index == values->selectedIndex) {
             lv_obj_set_style_bg_color(values->fileButtons[index], lv_color_hex(0x292143), 0);
             lv_obj_set_style_border_color(values->fileButtons[index], lv_color_hex(PLAYBACK_ACCENT_COLOR), 0);
@@ -360,7 +607,10 @@ static void UpdatePlaybackTime(PlaybackPageValues_t *values)
     uint32_t totalSeconds;
     int32_t progress;
 
-    file = &g_playbackFiles[values->selectedIndex];
+    if (values->fileCount == 0) {
+        return;
+    }
+    file = &values->files[values->selectedIndex];
     elapsedSeconds = values->elapsedDeciseconds / 10;
     totalSeconds = file->durationDeciseconds / 10;
     progress = (int32_t)(values->elapsedDeciseconds * 1000 / file->durationDeciseconds);
@@ -390,7 +640,7 @@ static void PlaybackFileButtonEventHandler(lv_event_t *event)
 
     values = lv_event_get_user_data(event);
     target = lv_event_get_target(event);
-    for (uint32_t index = 0; index < PLAYBACK_FILE_COUNT; index++) {
+    for (uint32_t index = 0; index < values->fileCount; index++) {
         if (target == values->fileButtons[index]) {
             SelectPlaybackFile(values, index);
             return;
@@ -404,7 +654,10 @@ static void PlaybackPlayButtonEventHandler(lv_event_t *event)
     const PlaybackFile_t *file;
 
     values = lv_event_get_user_data(event);
-    file = &g_playbackFiles[values->selectedIndex];
+    if (values->fileCount == 0) {
+        return;
+    }
+    file = &values->files[values->selectedIndex];
     if (values->state == PLAYBACK_STATE_PLAYING) {
         values->state = PLAYBACK_STATE_PAUSED;
     } else {
@@ -422,9 +675,12 @@ static void PlaybackPreviousButtonEventHandler(lv_event_t *event)
     uint32_t fileIndex;
 
     values = lv_event_get_user_data(event);
+    if (values->fileCount == 0) {
+        return;
+    }
     fileIndex = values->selectedIndex;
     if (fileIndex == 0) {
-        fileIndex = PLAYBACK_FILE_COUNT - 1;
+        fileIndex = values->fileCount - 1;
     } else {
         fileIndex--;
     }
@@ -437,7 +693,10 @@ static void PlaybackNextButtonEventHandler(lv_event_t *event)
     uint32_t fileIndex;
 
     values = lv_event_get_user_data(event);
-    fileIndex = (values->selectedIndex + 1) % PLAYBACK_FILE_COUNT;
+    if (values->fileCount == 0) {
+        return;
+    }
+    fileIndex = (values->selectedIndex + 1) % values->fileCount;
     SelectPlaybackFile(values, fileIndex);
 }
 
@@ -449,13 +708,16 @@ static void PlaybackSliderEventHandler(lv_event_t *event)
     int32_t progress;
 
     values = lv_event_get_user_data(event);
+    if (values->fileCount == 0) {
+        return;
+    }
     eventCode = lv_event_get_code(event);
     if (eventCode == LV_EVENT_PRESSED) {
         values->seeking = true;
         return;
     }
     if ((eventCode == LV_EVENT_VALUE_CHANGED) && values->seeking) {
-        file = &g_playbackFiles[values->selectedIndex];
+        file = &values->files[values->selectedIndex];
         progress = lv_slider_get_value(values->progressSlider);
         values->elapsedDeciseconds = (uint32_t)((uint64_t)progress * file->durationDeciseconds / 1000);
         UpdatePlaybackTime(values);
@@ -476,9 +738,12 @@ static void PlaybackTimerHandler(lv_timer_t *timer)
     bool playbackEnded;
 
     values = lv_timer_get_user_data(timer);
+    if (values->fileCount == 0) {
+        return;
+    }
     playbackEnded = false;
     if ((values->state == PLAYBACK_STATE_PLAYING) && !values->seeking) {
-        file = &g_playbackFiles[values->selectedIndex];
+        file = &values->files[values->selectedIndex];
         values->elapsedDeciseconds++;
         values->waveformPhase = (values->waveformPhase + 5) % 360;
         if (values->elapsedDeciseconds >= file->durationDeciseconds) {
@@ -508,7 +773,10 @@ static void PlaybackWaveformDrawHandler(lv_event_t *event)
     uint32_t playbackIndex;
 
     values = lv_event_get_user_data(event);
-    file = &g_playbackFiles[values->selectedIndex];
+    if (values->fileCount == 0) {
+        return;
+    }
+    file = &values->files[values->selectedIndex];
     object = lv_event_get_target(event);
     layer = lv_event_get_layer(event);
     lv_obj_get_coords(object, &coordinates);

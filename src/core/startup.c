@@ -31,7 +31,7 @@
 #include "mqtt_chat.h"
 #include "mp3_test.h"
 #include "mic_test.h"
-#include "music_task.h"
+#include "audio_task.h"
 #include "software_version.h"
 #include "sounds.h"
 #include "sd_test.h"
@@ -82,7 +82,7 @@ void Startup(void)
     MicTestInit();
     CreateCmdTask();
     UartStart();
-    CreateMusicTask();
+    CreateAudioTask();
     CreateUiTask();
     CreateBackgroundTask();
     CreateWirelessTask();

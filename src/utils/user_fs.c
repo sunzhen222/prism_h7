@@ -164,6 +164,49 @@ void FsMcuAccessEnd(void)
     osMutexRelease(g_fsAccessMutex);
 }
 
+bool FsGetFreeSpace(const char *path, uint32_t *freeSpaceBytes)
+{
+    FATFS *fileSystem;
+    DWORD freeClusterCount;
+    FRESULT result;
+    uint64_t capacity;
+    bool internalStorage;
+    bool accessReady;
+
+    if ((path == NULL) || (freeSpaceBytes == NULL)) {
+        return false;
+    }
+    internalStorage = FsUsesInternalStorage(path);
+    accessReady = true;
+    if (internalStorage) {
+        accessReady = FsMcuAccessBegin();
+    }
+    if (!accessReady) {
+        return false;
+    }
+
+    result = f_getfree(path, &freeClusterCount, &fileSystem);
+    capacity = 0;
+    if (result == FR_OK) {
+#if FF_MAX_SS == FF_MIN_SS
+        capacity = (uint64_t)freeClusterCount * fileSystem->csize * FF_MAX_SS;
+#else
+        capacity = (uint64_t)freeClusterCount * fileSystem->csize * fileSystem->ssize;
+#endif
+    }
+    if (internalStorage) {
+        FsMcuAccessEnd();
+    }
+    if (result != FR_OK) {
+        return false;
+    }
+    if (capacity > UINT32_MAX) {
+        capacity = UINT32_MAX;
+    }
+    *freeSpaceBytes = (uint32_t)capacity;
+    return true;
+}
+
 bool FsSdMount(void)
 {
     FRESULT res;

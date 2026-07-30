@@ -104,7 +104,7 @@ if errorlevel 1 exit /b 1
 - `tools/sounds/generate_sounds.py` 会按文件名排序扫描 `resource/sounds/` 下的所有普通文件，以 4 字节对齐写入 `sounds.bin`，并自动生成 `src/application/sounds.h`。
 - `sounds.h` 保存每个声音的 `SOUND_OFFSET_*`、`SOUND_SIZE_*` 和 `SOUND_ADDRESS_*`；该文件是生成物，不要手工维护资源偏移。
 - `SoundsInit()` 在启动时校验声音包头和 payload CRC，使用声音地址前先检查 `SoundsIsReady()`。
-- MP3 文件可以通过 `MusicTaskPlayFlash(SOUND_ADDRESS_*, SOUND_SIZE_*)` 从 NOR 播放；MusicTask 会把 memory-mapped 数据分块复制到内部 MP3 输入缓冲，再复用 minimp3 和 I2S DMA 解码播放链路。
+- MP3 文件可以通过 `AudioTaskPlayFlash(SOUND_ADDRESS_*, SOUND_SIZE_*)` 从 NOR 播放；AudioTask 会把 memory-mapped 数据分块复制到内部 MP3 输入缓冲，再复用 minimp3 和 I2S DMA 解码播放链路。
 - 新增声音文件后直接放入 `resource/sounds/`，执行 `.\build.bat full`。构建脚本会在编译固件前重新生成 `sounds.h` 和 `sounds.bin`，再把 `sounds.ota` 写往 `0x90700000`。
 
 ### 中文字体生成与打包
