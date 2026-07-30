@@ -57,6 +57,9 @@ bool GalleryInit(void)
     bool directoryReady;
     bool cacheReady;
 
+    if (g_galleryThumbnailCacheReady) {
+        return true;
+    }
     directoryReady = GalleryEnsureDirectory();
     if (!directoryReady) {
         return false;
