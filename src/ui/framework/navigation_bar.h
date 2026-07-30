@@ -12,6 +12,7 @@ typedef struct {
     const void *rightImgSrc;
     lv_event_cb_t rightBtnCb;
     const char *middleText;
+    lv_obj_t **rightButton;
 } NavigationBar_t;
 
 void CreateNavigationBar(const NavigationBar_t *navigationBar);

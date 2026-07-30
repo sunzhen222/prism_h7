@@ -334,6 +334,56 @@ bool GallerySaveRgb565(const uint16_t *pixels, uint16_t width, uint16_t height, 
     return true;
 }
 
+bool GalleryDeletePhotos(const uint8_t *selectedPhotos, uint32_t photoCount, uint32_t *deletedCount)
+{
+    FRESULT result;
+    uint32_t writeIndex = 0;
+    bool accessReady;
+    bool allDeleted = true;
+
+    if (deletedCount == NULL) {
+        return false;
+    }
+    *deletedCount = 0;
+    if ((selectedPhotos == NULL) || !g_galleryThumbnailCacheReady || (photoCount != g_galleryPhotoCount)) {
+        return false;
+    }
+    accessReady = FsMcuAccessBegin();
+    if (!accessReady) {
+        return false;
+    }
+
+    for (uint32_t readIndex = 0; readIndex < photoCount; readIndex++) {
+        char *path;
+        uint16_t *thumbnail;
+        bool keepPhoto = true;
+
+        path = g_galleryPhotoPaths + (size_t)readIndex * GALLERY_PHOTO_PATH_SIZE;
+        thumbnail = g_galleryThumbnailPixels + (size_t)readIndex * GALLERY_THUMBNAIL_PIXELS;
+        if (selectedPhotos[readIndex] != 0) {
+            result = f_unlink(path);
+            if (result == FR_OK) {
+                (*deletedCount)++;
+                keepPhoto = false;
+            } else {
+                printf("gallery: photo delete failed path=%s\n", path);
+                allDeleted = false;
+            }
+        }
+        if (!keepPhoto) {
+            continue;
+        }
+        if (writeIndex != readIndex) {
+            memmove(g_galleryPhotoPaths + (size_t)writeIndex * GALLERY_PHOTO_PATH_SIZE, path, GALLERY_PHOTO_PATH_SIZE);
+            memmove(g_galleryThumbnailPixels + (size_t)writeIndex * GALLERY_THUMBNAIL_PIXELS, thumbnail, GALLERY_THUMBNAIL_BYTES);
+        }
+        writeIndex++;
+    }
+    g_galleryPhotoCount = writeIndex;
+    FsMcuAccessEnd();
+    return allDeleted;
+}
+
 static bool GalleryBuildThumbnailCache(void)
 {
     uint32_t photoCount;

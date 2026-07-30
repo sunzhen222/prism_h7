@@ -28,5 +28,6 @@ const uint16_t *GalleryGetCachedThumbnail(uint32_t photoIndex);
 /* Photo names increase from photo_000001.jpg to photo_999999.jpg. */
 bool GalleryGetNextPhotoNumber(uint32_t *photoNumber);
 bool GallerySaveRgb565(const uint16_t *pixels, uint16_t width, uint16_t height, bool swapBytes, GalleryPhoto_t *photo);
+bool GalleryDeletePhotos(const uint8_t *selectedPhotos, uint32_t photoCount, uint32_t *deletedCount);
 
 #endif

@@ -8,6 +8,10 @@ void CreateNavigationBar(const NavigationBar_t *navigationBar)
 {
     lv_obj_t *img, *btn, *label;
     lv_obj_t *bg = lv_obj_create(GetPageBackground());
+
+    if (navigationBar->rightButton != NULL) {
+        *navigationBar->rightButton = NULL;
+    }
     lv_obj_set_size(bg, lv_display_get_horizontal_resolution(NULL), NAVIGATION_BAR_HEIGHT);
     if (navigationBar->leftImgSrc != NULL) {
         btn = lv_btn_create(bg);
@@ -27,6 +31,9 @@ void CreateNavigationBar(const NavigationBar_t *navigationBar)
         lv_obj_add_event_cb(btn, navigationBar->rightBtnCb, LV_EVENT_CLICKED, NULL);
         lv_obj_set_style_bg_color(btn, lv_color_black(), 0);
         lv_obj_set_style_bg_color(btn, lv_color_make(0x33, 0x33, 0x33), LV_STATE_PRESSED);
+        if (navigationBar->rightButton != NULL) {
+            *navigationBar->rightButton = btn;
+        }
         img = lv_img_create(btn);
         lv_img_set_src(img, navigationBar->rightImgSrc);
         lv_obj_align(img, LV_ALIGN_CENTER, 0, 0);
