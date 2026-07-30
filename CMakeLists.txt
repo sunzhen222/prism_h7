@@ -148,6 +148,18 @@ set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
 add_subdirectory(${LVGL_DIR})
 
+# Keep the firmware size-optimized while accelerating LVGL pixel hot paths.
+set(LVGL_HOT_FILES
+    "${LVGL_DIR}/src/draw/sw/blend/lv_draw_sw_blend_to_rgb565.c"
+    "${LVGL_DIR}/src/draw/sw/lv_draw_sw_img.c"
+    "${LVGL_DIR}/src/draw/sw/lv_draw_sw_mask.c"
+    "${LVGL_DIR}/src/misc/lv_color.c"
+)
+set_source_files_properties(${LVGL_HOT_FILES}
+    TARGET_DIRECTORY lvgl
+    PROPERTIES COMPILE_OPTIONS "-O3"
+)
+
 target_compile_options(lvgl PRIVATE
     $<$<COMPILE_LANGUAGE:C>:-Wno-unused-parameter>
 )

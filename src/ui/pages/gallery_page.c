@@ -213,7 +213,7 @@ static void GalleryCreateGrid(GalleryPageValues_t *values)
         lv_obj_set_size(values->slots[slotIndex], GALLERY_THUMBNAIL_WIDTH, GALLERY_THUMBNAIL_HEIGHT);
         lv_obj_set_style_bg_color(values->slots[slotIndex], lv_color_hex(0x181818), 0);
         lv_obj_set_style_bg_opa(values->slots[slotIndex], LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(values->slots[slotIndex], 4, 0);
+        lv_obj_set_style_radius(values->slots[slotIndex], 0, 0);
         lv_obj_add_flag(values->slots[slotIndex], LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_opa(values->slots[slotIndex], LV_OPA_60, LV_STATE_PRESSED);
         lv_obj_add_event_cb(values->slots[slotIndex], GalleryThumbnailEventHandler, LV_EVENT_PRESSED, values);
