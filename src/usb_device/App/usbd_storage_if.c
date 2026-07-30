@@ -21,6 +21,7 @@ static int8_t StorageIsWriteProtected(uint8_t lun);
 static int8_t StorageRead(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, uint16_t blockCount);
 static int8_t StorageWrite(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, uint16_t blockCount);
 static int8_t StorageSync(uint8_t lun);
+static int8_t StorageEject(uint8_t lun);
 static int8_t StorageGetMaxLun(void);
 
 static bool g_storageDirty;
@@ -49,6 +50,7 @@ USBD_StorageTypeDef USBD_Storage_Interface_fops_HS = {
     StorageRead,
     StorageWrite,
     StorageSync,
+    StorageEject,
     StorageGetMaxLun,
     g_storageInquiryData,
 };
@@ -56,9 +58,14 @@ USBD_StorageTypeDef USBD_Storage_Interface_fops_HS = {
 static int8_t StorageInit(uint8_t lun)
 {
     DSTATUS diskStatus;
+    bool ownershipReady;
     bool ready;
 
     if (lun == STORAGE_FLASH_LUN) {
+        ownershipReady = UsbMscStorageMounted();
+        if (!ownershipReady) {
+            return USBD_FAIL;
+        }
         diskStatus = disk_initialize(STORAGE_FLASH_DRIVE);
         return (diskStatus == 0) ? USBD_OK : USBD_FAIL;
     }
@@ -97,9 +104,14 @@ static int8_t StorageGetCapacity(uint8_t lun, uint32_t *blockCount, uint16_t *bl
 static int8_t StorageIsReady(uint8_t lun)
 {
     DSTATUS diskStatus;
+    bool ownershipReady;
     bool ready;
 
     if (lun == STORAGE_FLASH_LUN) {
+        ownershipReady = UsbMscStorageActive();
+        if (!ownershipReady) {
+            return USBD_FAIL;
+        }
         diskStatus = disk_status(STORAGE_FLASH_DRIVE);
         return (diskStatus == 0) ? USBD_OK : USBD_FAIL;
     }
@@ -118,6 +130,7 @@ static int8_t StorageIsWriteProtected(uint8_t lun)
 static int8_t StorageRead(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, uint16_t blockCount)
 {
     DRESULT diskResult;
+    bool ownershipReady;
     bool readOk;
 
     if (buffer == NULL) {
@@ -125,6 +138,10 @@ static int8_t StorageRead(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, u
     }
 
     if (lun == STORAGE_FLASH_LUN) {
+        ownershipReady = UsbMscStorageActive();
+        if (!ownershipReady) {
+            return USBD_FAIL;
+        }
         diskResult = disk_read(STORAGE_FLASH_DRIVE, buffer, blockAddress, blockCount);
         return (diskResult == RES_OK) ? USBD_OK : USBD_FAIL;
     }
@@ -138,6 +155,7 @@ static int8_t StorageRead(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, u
 static int8_t StorageWrite(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, uint16_t blockCount)
 {
     DRESULT diskResult;
+    bool ownershipReady;
     bool writeOk;
 
     if (buffer == NULL) {
@@ -145,6 +163,10 @@ static int8_t StorageWrite(uint8_t lun, uint8_t *buffer, uint32_t blockAddress, 
     }
 
     if (lun == STORAGE_FLASH_LUN) {
+        ownershipReady = UsbMscStorageActive();
+        if (!ownershipReady) {
+            return USBD_FAIL;
+        }
         UsbMscStorageWriteStarted();
         diskResult = disk_write(STORAGE_FLASH_DRIVE, buffer, blockAddress, blockCount);
         if (diskResult != RES_OK) {
@@ -180,6 +202,20 @@ static int8_t StorageSync(uint8_t lun)
     if (lun == STORAGE_SD_LUN) {
         syncOk = SdSync(STORAGE_SD_SYNC_TIMEOUT_MS);
         return syncOk ? USBD_OK : USBD_FAIL;
+    }
+    return USBD_FAIL;
+}
+
+static int8_t StorageEject(uint8_t lun)
+{
+    bool ownershipReady;
+
+    if (lun == STORAGE_FLASH_LUN) {
+        ownershipReady = UsbMscStorageEjected();
+        return ownershipReady ? USBD_OK : USBD_FAIL;
+    }
+    if (lun == STORAGE_SD_LUN) {
+        return USBD_OK;
     }
     return USBD_FAIL;
 }

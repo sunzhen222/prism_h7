@@ -13,7 +13,11 @@
 #include <stdbool.h>
 
 void FsMount(void);
-bool FsRefresh(void);
+bool FsMscTakeOwnership(void);
+bool FsMcuTakeOwnership(void);
+bool FsMcuStorageReady(void);
+bool FsMcuAccessBegin(void);
+void FsMcuAccessEnd(void);
 bool FsSdMount(void);
 void FsSdUnmount(void);
 bool FsSdIsMounted(void);

@@ -12,6 +12,8 @@
 typedef enum {
     USB_MSG_ISR_HANDLER = USB_MSG_BASE,
     USB_MSG_SEND_CDC,
+    USB_MSG_STORAGE_LOCAL,
+    USB_MSG_STORAGE_MSC,
 } UsbMessageId_t;
 
 typedef enum {

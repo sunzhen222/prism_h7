@@ -10,6 +10,7 @@
 #include "drv_button.h"
 #include "images_declare.h"
 #include "touch_task.h"
+#include "user_fs.h"
 
 #define CAMERA_CAPTURE_TIMEOUT_MS       1000
 #define CAMERA_LCD_TIMEOUT_MS           1000
@@ -247,6 +248,13 @@ static bool CameraTakePhoto(void)
 {
     GalleryPhoto_t photo;
     bool saved;
+    bool storageReady;
+
+    storageReady = FsMcuStorageReady();
+    if (!storageReady) {
+        printf("photo disabled while usb storage active\n");
+        return false;
+    }
 
     saved = GallerySaveRgb565(g_cameraFrameBuffer, DCMI_FRAME_WIDTH, DCMI_FRAME_HEIGHT, true, &photo);
     if (saved) {

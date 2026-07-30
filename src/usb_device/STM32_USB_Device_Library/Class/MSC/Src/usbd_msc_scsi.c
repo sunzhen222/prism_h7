@@ -575,10 +575,17 @@ void SCSI_SenseCode(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t sKey, uint8_t
   */
 static int8_t SCSI_StartStopUnit(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *params)
 {
+    int8_t ejectResult;
+    int8_t initResult;
     int8_t syncResult;
     USBD_MSC_BOT_HandleTypeDef *hmsc = (USBD_MSC_BOT_HandleTypeDef *)pdev->pClassDataCmsit[pdev->classId];
+    USBD_StorageTypeDef *storage;
 
     if (hmsc == NULL) {
+        return -1;
+    }
+    storage = (USBD_StorageTypeDef *)pdev->pUserData[pdev->classId];
+    if (storage == NULL) {
         return -1;
     }
 
@@ -589,15 +596,30 @@ static int8_t SCSI_StartStopUnit(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t 
     }
 
     if ((params[4] & 0x3U) == 0x1U) { /* START=1 */
+        initResult = storage->Init(lun);
+        if (initResult != USBD_OK) {
+            SCSI_SenseCode(pdev, lun, NOT_READY, MEDIUM_NOT_PRESENT);
+            return -1;
+        }
         hmsc->scsi_medium_state[lun] = SCSI_MEDIUM_UNLOCKED;
     } else if ((params[4] & 0x3U) == 0x2U) { /* START=0 and LOEJ Load Eject=1 */
-        syncResult = ((USBD_StorageTypeDef *)pdev->pUserData[pdev->classId])->Sync(lun);
+        syncResult = storage->Sync(lun);
         if (syncResult != USBD_OK) {
+            SCSI_SenseCode(pdev, lun, HARDWARE_ERROR, WRITE_FAULT);
+            return -1;
+        }
+        ejectResult = storage->Eject(lun);
+        if (ejectResult != USBD_OK) {
             SCSI_SenseCode(pdev, lun, HARDWARE_ERROR, WRITE_FAULT);
             return -1;
         }
         hmsc->scsi_medium_state[lun] = SCSI_MEDIUM_EJECTED;
     } else if ((params[4] & 0x3U) == 0x3U) { /* START=1 and LOEJ Load Eject=1 */
+        initResult = storage->Init(lun);
+        if (initResult != USBD_OK) {
+            SCSI_SenseCode(pdev, lun, NOT_READY, MEDIUM_NOT_PRESENT);
+            return -1;
+        }
         hmsc->scsi_medium_state[lun] = SCSI_MEDIUM_UNLOCKED;
     } else {
         /* .. */

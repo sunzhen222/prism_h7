@@ -1,5 +1,6 @@
 
 #include "user_fs.h"
+#include "cmsis_os2.h"
 #include "stdio.h"
 #include "md5.h"
 #include "string.h"
@@ -8,15 +9,36 @@
 
 #define FS_MKFS_WORKBUF_SIZE 4096U
 
+typedef enum {
+    FS_OWNER_UNAVAILABLE = 0,
+    FS_OWNER_MCU,
+    FS_OWNER_TRANSITION,
+    FS_OWNER_MSC,
+} FsOwner_t;
+
 static FATFS g_spiFlashFs;
 static FATFS g_sdFs;
 static bool g_sdMounted;
+static osMutexId_t g_fsAccessMutex;
+static volatile FsOwner_t g_fsOwner = FS_OWNER_UNAVAILABLE;
+
+static bool FsUsesInternalStorage(const char *path);
 
 void FsMount(void)
 {
+    const osMutexAttr_t mutexAttributes = {
+        .name = "fs access",
+        .attr_bits = osMutexRecursive,
+    };
     FRESULT res;
     uint8_t *mkfsWorkBuf = NULL;
     MKFS_PARM mkfsOpt = {0};
+
+    g_fsAccessMutex = osMutexNew(&mutexAttributes);
+    if (g_fsAccessMutex == NULL) {
+        printf("filesystem access mutex create failed\n");
+        return;
+    }
 
     res = f_mount(&g_spiFlashFs, "0:", 1);
     if (res == FR_NO_FILESYSTEM) {
@@ -44,28 +66,102 @@ void FsMount(void)
             return;
         }
         printf("filesystem auto formatted and mounted\n");
+        g_fsOwner = FS_OWNER_MCU;
         return;
     }
 
     if (res != FR_OK) {
         printf("f_mount err=%d\n", res);
+        return;
     }
+    g_fsOwner = FS_OWNER_MCU;
 }
 
-bool FsRefresh(void)
+bool FsMscTakeOwnership(void)
 {
-    int lockResult;
+    FRESULT result;
+    osStatus_t lockStatus;
 
-    lockResult = ff_mutex_take(0);
-    if (lockResult == 0) {
-        printf("filesystem refresh lock failed\n");
+    if (g_fsOwner == FS_OWNER_MSC) {
+        return true;
+    }
+    if ((g_fsOwner != FS_OWNER_MCU) || (g_fsAccessMutex == NULL)) {
         return false;
     }
 
-    g_spiFlashFs.fs_type = 0;
-    g_spiFlashFs.winsect = (LBA_t) -1;
-    ff_mutex_give(0);
+    g_fsOwner = FS_OWNER_TRANSITION;
+    lockStatus = osMutexAcquire(g_fsAccessMutex, osWaitForever);
+    if (lockStatus != osOK) {
+        g_fsOwner = FS_OWNER_MCU;
+        return false;
+    }
+
+    result = f_mount(NULL, "0:", 0);
+    if (result == FR_OK) {
+        g_fsOwner = FS_OWNER_MSC;
+    } else {
+        g_fsOwner = FS_OWNER_MCU;
+    }
+    osMutexRelease(g_fsAccessMutex);
+    return result == FR_OK;
+}
+
+bool FsMcuTakeOwnership(void)
+{
+    FRESULT result;
+    osStatus_t lockStatus;
+
+    if (g_fsOwner == FS_OWNER_MCU) {
+        return true;
+    }
+    if ((g_fsOwner != FS_OWNER_MSC) || (g_fsAccessMutex == NULL)) {
+        return false;
+    }
+
+    g_fsOwner = FS_OWNER_TRANSITION;
+    lockStatus = osMutexAcquire(g_fsAccessMutex, osWaitForever);
+    if (lockStatus != osOK) {
+        g_fsOwner = FS_OWNER_MSC;
+        return false;
+    }
+
+    result = f_mount(&g_spiFlashFs, "0:", 1);
+    if (result == FR_OK) {
+        g_fsOwner = FS_OWNER_MCU;
+    } else {
+        g_fsOwner = FS_OWNER_MSC;
+    }
+    osMutexRelease(g_fsAccessMutex);
+    return result == FR_OK;
+}
+
+bool FsMcuStorageReady(void)
+{
+    return g_fsOwner == FS_OWNER_MCU;
+}
+
+bool FsMcuAccessBegin(void)
+{
+    osStatus_t lockStatus;
+
+    if ((g_fsOwner != FS_OWNER_MCU) || (g_fsAccessMutex == NULL)) {
+        return false;
+    }
+
+    lockStatus = osMutexAcquire(g_fsAccessMutex, osWaitForever);
+    if (lockStatus != osOK) {
+        return false;
+    }
+    if (g_fsOwner != FS_OWNER_MCU) {
+        osMutexRelease(g_fsAccessMutex);
+        return false;
+    }
     return true;
+}
+
+void FsMcuAccessEnd(void)
+{
+    osMutexRelease(g_fsAccessMutex);
 }
 
 bool FsSdMount(void)
@@ -189,19 +285,38 @@ int32_t FsFileSave(const char *path, const void *data, uint32_t size)
     FIL file;
     UINT writtenBytes = 0;
     FRESULT res;
+    bool internalStorage;
+    bool accessReady = true;
+
+    internalStorage = FsUsesInternalStorage(path);
+    if (internalStorage) {
+        accessReady = FsMcuAccessBegin();
+    }
+    if (!accessReady) {
+        return -FR_NOT_ENABLED;
+    }
 
     res = f_open(&file, path, FA_CREATE_ALWAYS | FA_WRITE);
     if (res != FR_OK) {
+        if (internalStorage) {
+            FsMcuAccessEnd();
+        }
         return -res;
     }
 
     res = f_write(&file, data, size, &writtenBytes);
     if (res != FR_OK) {
         f_close(&file);
+        if (internalStorage) {
+            FsMcuAccessEnd();
+        }
         return -res;
     }
 
     f_close(&file);
+    if (internalStorage) {
+        FsMcuAccessEnd();
+    }
 
     return (int32_t)writtenBytes;
 }
@@ -212,27 +327,54 @@ int32_t FsFileAppend(const char *path, const void *data, uint32_t size)
     FIL file;
     UINT writtenBytes = 0;
     FRESULT res;
+    bool internalStorage;
+    bool accessReady = true;
+
+    internalStorage = FsUsesInternalStorage(path);
+    if (internalStorage) {
+        accessReady = FsMcuAccessBegin();
+    }
+    if (!accessReady) {
+        return -FR_NOT_ENABLED;
+    }
 
     res = f_open(&file, path, FA_OPEN_ALWAYS | FA_WRITE);
     if (res != FR_OK) {
+        if (internalStorage) {
+            FsMcuAccessEnd();
+        }
         return -res;
     }
 
     res = f_lseek(&file, f_size(&file));
     if (res != FR_OK) {
         f_close(&file);
+        if (internalStorage) {
+            FsMcuAccessEnd();
+        }
         return -res;
     }
 
     res = f_write(&file, data, size, &writtenBytes);
     if (res != FR_OK) {
         f_close(&file);
+        if (internalStorage) {
+            FsMcuAccessEnd();
+        }
         return -res;
     }
 
     f_close(&file);
+    if (internalStorage) {
+        FsMcuAccessEnd();
+    }
 
     return (int32_t)writtenBytes;
+}
+
+static bool FsUsesInternalStorage(const char *path)
+{
+    return (path != NULL) && (path[0] == '0') && (path[1] == ':');
 }
 
 

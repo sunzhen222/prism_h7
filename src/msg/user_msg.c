@@ -13,6 +13,8 @@ void UserMsgInit(void)
     ASSERT(g_usbQueue != NULL);
     ASSERT(SubMessageID(USB_MSG_ISR_HANDLER, g_usbQueue) == MSG_SUCCESS);
     ASSERT(SubMessageID(USB_MSG_SEND_CDC, g_usbQueue) == MSG_SUCCESS);
+    ASSERT(SubMessageID(USB_MSG_STORAGE_LOCAL, g_usbQueue) == MSG_SUCCESS);
+    ASSERT(SubMessageID(USB_MSG_STORAGE_MSC, g_usbQueue) == MSG_SUCCESS);
 
     g_uiQueue = osMessageQueueNew(10, sizeof(Message_t), NULL);
     ASSERT(g_uiQueue != NULL);

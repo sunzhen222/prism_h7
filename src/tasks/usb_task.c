@@ -12,6 +12,7 @@
 #include "test_cmd.h"
 #include "usb_device.h"
 #include "usbd_cdc_if.h"
+#include "usbd_core.h"
 #include "user_assert.h"
 #include "user_fs.h"
 #include "user_memory.h"
@@ -21,6 +22,7 @@
 #define USB_CDC_TX_BUFFER_LEN   256U
 #define USB_UPDATE_CHECK_DELAY  1000
 #define USB_UPDATE_BUFFER_SIZE  1024
+#define USB_STORAGE_DISCONNECT_DELAY_MS 20
 
 typedef enum {
     USB_CDC_TX_IDLE = 0,
@@ -36,8 +38,15 @@ static void UsbCdcSendFromRingBuffer(void);
 static void UsbCheckUpdateFile(void);
 static bool UsbUpdateFileValid(FIL *file);
 static bool UsbUpdateFileRead(FIL *file, void *buffer, UINT length);
+static bool UsbStorageModeRequest(uint32_t messageId);
+static bool UsbEnterLocalStorageMode(void);
+static bool UsbExitLocalStorageMode(void);
+static void UsbStorageModeRequestComplete(bool result);
 
+extern USBD_HandleTypeDef hUsbDeviceHS;
 static osThreadId_t g_usbTaskId;
+static osMutexId_t g_usbStorageModeMutex;
+static osSemaphoreId_t g_usbStorageModeSemaphore;
 static RingBuffer_t g_usbCdcRingBuffer;
 static uint8_t *g_usbCdcRingRawBuffer;
 static uint8_t *g_usbCdcTxBuffer;
@@ -45,6 +54,9 @@ static uint32_t g_usbCdcTxLength;
 static volatile UsbCdcTxState_t g_usbCdcTxState = USB_CDC_TX_IDLE;
 static bool g_usbUpdateCheckPending;
 static uint32_t g_usbStorageWriteTick;
+static bool g_usbMscMounted;
+static bool g_usbLocalStorageMode;
+static bool g_usbStorageModeResult;
 
 void CreateUsbTask(void)
 {
@@ -53,6 +65,11 @@ void CreateUsbTask(void)
         .priority = osPriorityNormal,
         .stack_size = 8192U,
     };
+
+    g_usbStorageModeMutex = osMutexNew(NULL);
+    g_usbStorageModeSemaphore = osSemaphoreNew(1, 0, NULL);
+    ASSERT(g_usbStorageModeMutex != NULL);
+    ASSERT(g_usbStorageModeSemaphore != NULL);
 
     g_usbTaskId = osThreadNew(UsbTask, NULL, &usbTaskAttributes);
     ASSERT(g_usbTaskId != NULL);
@@ -86,6 +103,61 @@ void UsbIrqHandler(void)
     }
 }
 
+bool UsbMscStorageMounted(void)
+{
+    bool ownershipReady;
+
+    if (g_usbMscMounted) {
+        return true;
+    }
+
+    ownershipReady = FsMscTakeOwnership();
+    if (ownershipReady) {
+        g_usbMscMounted = true;
+    }
+    return ownershipReady;
+}
+
+bool UsbMscStorageActive(void)
+{
+    return g_usbMscMounted;
+}
+
+bool UsbMscStorageEjected(void)
+{
+    bool ownershipReady;
+
+    if (!g_usbMscMounted) {
+        return FsMcuStorageReady();
+    }
+
+    ownershipReady = FsMcuTakeOwnership();
+    if (ownershipReady) {
+        g_usbMscMounted = false;
+    }
+    return ownershipReady;
+}
+
+void UsbMscStorageDisconnected(void)
+{
+    bool ownershipReady;
+
+    ownershipReady = UsbMscStorageEjected();
+    if (!ownershipReady) {
+        printf("usb storage disconnect remount failed\n");
+    }
+}
+
+bool UsbMscSuspendForLocalStorage(void)
+{
+    return UsbStorageModeRequest(USB_MSG_STORAGE_LOCAL);
+}
+
+bool UsbMscResumeFromLocalStorage(void)
+{
+    return UsbStorageModeRequest(USB_MSG_STORAGE_MSC);
+}
+
 void UsbMscStorageWriteStarted(void)
 {
     g_usbUpdateCheckPending = false;
@@ -105,6 +177,7 @@ void UsbMscStorageSyncCompleted(void)
 static void UsbTask(void *argument)
 {
     Message_t message;
+    bool storageResult;
 
     (void)argument;
     RegisterTestCmd("usb:", UsbTestFunc);
@@ -143,6 +216,16 @@ static void UsbTask(void *argument)
                 UsbCdcSendFromRingBuffer();
                 break;
 
+            case USB_MSG_STORAGE_LOCAL:
+                storageResult = UsbEnterLocalStorageMode();
+                UsbStorageModeRequestComplete(storageResult);
+                break;
+
+            case USB_MSG_STORAGE_MSC:
+                storageResult = UsbExitLocalStorageMode();
+                UsbStorageModeRequestComplete(storageResult);
+                break;
+
             default:
                 break;
             }
@@ -159,6 +242,100 @@ static void UsbTask(void *argument)
     }
 }
 
+static bool UsbStorageModeRequest(uint32_t messageId)
+{
+    osStatus_t lockStatus;
+    osStatus_t waitStatus;
+    uint32_t publishResult;
+    bool result = false;
+
+    if ((g_usbStorageModeMutex == NULL) || (g_usbStorageModeSemaphore == NULL)) {
+        return false;
+    }
+
+    lockStatus = osMutexAcquire(g_usbStorageModeMutex, osWaitForever);
+    if (lockStatus != osOK) {
+        return false;
+    }
+
+    publishResult = PubValueMsg(messageId, 0);
+    if (publishResult == MSG_SUCCESS) {
+        waitStatus = osSemaphoreAcquire(g_usbStorageModeSemaphore, osWaitForever);
+        if (waitStatus == osOK) {
+            result = g_usbStorageModeResult;
+        }
+    }
+    osMutexRelease(g_usbStorageModeMutex);
+    return result;
+}
+
+static bool UsbEnterLocalStorageMode(void)
+{
+    USBD_StatusTypeDef stopResult;
+    USBD_StatusTypeDef restartResult;
+    bool ownershipReady;
+    bool storageReady;
+
+    if (g_usbLocalStorageMode) {
+        storageReady = FsMcuStorageReady();
+        return storageReady;
+    }
+
+    stopResult = USBD_Stop(&hUsbDeviceHS);
+    if (stopResult != USBD_OK) {
+        return false;
+    }
+    osDelay(USB_STORAGE_DISCONNECT_DELAY_MS);
+    g_usbCdcTxState = USB_CDC_TX_IDLE;
+    g_usbCdcTxLength = 0;
+
+    ownershipReady = UsbMscStorageEjected();
+    if (!ownershipReady) {
+        restartResult = USBD_Start(&hUsbDeviceHS);
+        if (restartResult != USBD_OK) {
+            printf("usb storage rollback reconnect failed\n");
+        }
+        return false;
+    }
+
+    g_usbLocalStorageMode = true;
+    return true;
+}
+
+static bool UsbExitLocalStorageMode(void)
+{
+    USBD_StatusTypeDef startResult;
+    bool ownershipReady;
+    bool rollbackReady;
+
+    if (!g_usbLocalStorageMode) {
+        return true;
+    }
+
+    ownershipReady = UsbMscStorageMounted();
+    if (!ownershipReady) {
+        return false;
+    }
+
+    startResult = USBD_Start(&hUsbDeviceHS);
+    if (startResult != USBD_OK) {
+        rollbackReady = UsbMscStorageEjected();
+        if (!rollbackReady) {
+            printf("usb storage rollback remount failed\n");
+        }
+        return false;
+    }
+
+    g_usbLocalStorageMode = false;
+    return true;
+}
+
+static void UsbStorageModeRequestComplete(bool result)
+{
+    g_usbStorageModeResult = result;
+    osSemaphoreRelease(g_usbStorageModeSemaphore);
+}
+
 static void UsbCheckUpdateFile(void)
 {
     FIL file;
@@ -166,9 +343,14 @@ static void UsbCheckUpdateFile(void)
     FSIZE_t fileSize;
     uint32_t currentTick;
     bool fileValid;
-    bool refreshOk;
+    bool storageReady;
 
     if (!g_usbUpdateCheckPending) {
+        return;
+    }
+
+    storageReady = FsMcuStorageReady();
+    if (!storageReady) {
         return;
     }
 
@@ -177,11 +359,6 @@ static void UsbCheckUpdateFile(void)
         return;
     }
     g_usbUpdateCheckPending = false;
-
-    refreshOk = FsRefresh();
-    if (!refreshOk) {
-        return;
-    }
     result = f_open(&file, "0:update.bin", FA_OPEN_EXISTING | FA_READ);
     if (result != FR_OK) {
         return;
@@ -328,7 +505,7 @@ static void UsbCdcSendFromRingBuffer(void)
 {
     uint8_t sendResult;
 
-    if (g_usbCdcTxState == USB_CDC_TX_ACTIVE) {
+    if (g_usbLocalStorageMode || (g_usbCdcTxState == USB_CDC_TX_ACTIVE)) {
         return;
     }
 

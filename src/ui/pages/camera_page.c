@@ -8,9 +8,12 @@
 #include "user_memory.h"
 #include "user_msg.h"
 #include "play_music.h"
+#ifndef SIMULATOR
+#include "usb_task.h"
+#endif
 
 typedef struct {
-    lv_obj_t *testLabel;
+    bool localStorageActive;
 } CameraPageValues_t;
 
 static void CameraPageInit(void);
@@ -26,15 +29,39 @@ Page_t g_cameraPage = {
 
 static void CameraPageInit(void)
 {
-    CameraPageValues_t *values = SRAM_MALLOC(sizeof(CameraPageValues_t));
+    CameraPageValues_t *values;
+    bool storageReady = true;
+
+    values = SRAM_MALLOC(sizeof(CameraPageValues_t));
+#ifndef SIMULATOR
+    storageReady = UsbMscSuspendForLocalStorage();
+#endif
+    values->localStorageActive = storageReady;
     lv_obj_set_user_data(GetPageBackground(), values);
+    if (!storageReady) {
+        printf("camera storage unavailable\n");
+        return;
+    }
     PubValueMsg(UI_MSG_CAMERA_START, 0);
     PlayMusicPause();
 }
 
 static void CameraPageDeinit(void)
 {
-    CameraPageValues_t *values = lv_obj_get_user_data(GetPageBackground());
+    CameraPageValues_t *values;
+#ifndef SIMULATOR
+    bool resumeReady;
+#endif
+
+    values = lv_obj_get_user_data(GetPageBackground());
+#ifndef SIMULATOR
+    if (values->localStorageActive) {
+        resumeReady = UsbMscResumeFromLocalStorage();
+        if (!resumeReady) {
+            printf("camera usb storage resume failed\n");
+        }
+    }
+#endif
     SRAM_FREE(values);
 }
 

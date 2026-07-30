@@ -7,6 +7,7 @@
 #define TJE_IMPLEMENTATION
 #include "tiny_jpeg.h"
 #include "tjpgd.h"
+#include "user_fs.h"
 #include "user_memory.h"
 
 #define GALLERY_DIRECTORY_PATH       "0:/camera"
@@ -288,19 +289,27 @@ bool GallerySaveRgb565(const uint16_t *pixels, uint16_t width, uint16_t height, 
     bool numberReady;
     bool writeResult;
     bool cacheUpdated;
+    bool accessReady;
 
     if ((pixels == NULL) || (width == 0) || (height == 0)) {
         return false;
     }
 
+    accessReady = FsMcuAccessBegin();
+    if (!accessReady) {
+        return false;
+    }
+
     numberReady = GalleryGetNextPhotoNumber(&photoNumber);
     if (!numberReady) {
+        FsMcuAccessEnd();
         return false;
     }
     GalleryBuildPhoto(&savedPhoto, photoNumber, 0);
 
     result = f_open(&file, savedPhoto.path, FA_CREATE_NEW | FA_WRITE);
     if (result != FR_OK) {
+        FsMcuAccessEnd();
         return false;
     }
     writeResult = GalleryWriteJpeg(&file, pixels, width, height, swapBytes);
@@ -310,6 +319,7 @@ bool GallerySaveRgb565(const uint16_t *pixels, uint16_t width, uint16_t height, 
     result = f_close(&file);
     if (!writeResult || (result != FR_OK)) {
         f_unlink(savedPhoto.path);
+        FsMcuAccessEnd();
         return false;
     }
 
@@ -320,6 +330,7 @@ bool GallerySaveRgb565(const uint16_t *pixels, uint16_t width, uint16_t height, 
     if (!cacheUpdated) {
         printf("gallery: thumbnail cache update failed\n");
     }
+    FsMcuAccessEnd();
     return true;
 }
 

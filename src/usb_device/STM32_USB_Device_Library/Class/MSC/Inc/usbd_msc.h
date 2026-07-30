@@ -78,6 +78,7 @@ typedef struct _USBD_STORAGE {
     int8_t (* Read)(uint8_t lun, uint8_t *buf, uint32_t blk_addr, uint16_t blk_len);
     int8_t (* Write)(uint8_t lun, uint8_t *buf, uint32_t blk_addr, uint16_t blk_len);
     int8_t (* Sync)(uint8_t lun);
+    int8_t (* Eject)(uint8_t lun);
     int8_t (* GetMaxLun)(void);
     const uint8_t *pInquiry;
 

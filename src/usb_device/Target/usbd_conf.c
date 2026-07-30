@@ -24,6 +24,7 @@
 #include "usbd_def.h"
 #include "usbd_core.h"
 #include "usbd_cdc.h"
+#include "usb_task.h"
 #include "user_assert.h"
 
 /* USER CODE BEGIN Includes */
@@ -286,6 +287,7 @@ static void PCD_DisconnectCallback(PCD_HandleTypeDef *hpcd)
 void HAL_PCD_DisconnectCallback(PCD_HandleTypeDef *hpcd)
 #endif /* USE_HAL_PCD_REGISTER_CALLBACKS */
 {
+    UsbMscStorageDisconnected();
     USBD_LL_DevDisconnected((USBD_HandleTypeDef*)hpcd->pData);
 }
 

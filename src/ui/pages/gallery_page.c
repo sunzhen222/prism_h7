@@ -10,6 +10,9 @@
 #include "ui_font.h"
 #include "user_memory.h"
 #include "user_utils.h"
+#ifndef SIMULATOR
+#include "usb_task.h"
+#endif
 
 #define GALLERY_COLUMN_COUNT          3
 #define GALLERY_SLOT_ROW_COUNT        4
@@ -30,6 +33,7 @@ typedef struct {
     lv_image_dsc_t thumbnailDescriptors[GALLERY_SLOT_COUNT];
     uint32_t photoCount;
     uint32_t firstRow;
+    bool localStorageActive;
 } GalleryPageValues_t;
 
 static void GalleryPageInit(void);
@@ -59,14 +63,33 @@ static void GalleryPageInit(void)
 {
     GalleryPageValues_t *values;
     bool pathsReady;
+    bool storageReady = true;
+#ifndef SIMULATOR
+    bool galleryReady;
+#endif
 
     values = SRAM_MALLOC(sizeof(GalleryPageValues_t));
     memset(values, 0, sizeof(GalleryPageValues_t));
     values->firstRow = UINT32_MAX;
+#ifndef SIMULATOR
+    storageReady = UsbMscSuspendForLocalStorage();
+#endif
+    values->localStorageActive = storageReady;
     lv_obj_set_user_data(GetPageBackground(), values);
 
     CreateGeneralNavigationBar();
     GalleryCreateTitle();
+    if (!storageReady) {
+        GalleryCreateEmptyLabel("storage unavailable");
+        return;
+    }
+#ifndef SIMULATOR
+    galleryReady = GalleryInit();
+    if (!galleryReady) {
+        GalleryCreateEmptyLabel("gallery load failed");
+        return;
+    }
+#endif
     pathsReady = GalleryLoadPaths(values);
     if (!pathsReady) {
         GalleryCreateEmptyLabel("gallery load failed");
@@ -82,12 +105,23 @@ static void GalleryPageInit(void)
 static void GalleryPageDeinit(void)
 {
     GalleryPageValues_t *values;
+#ifndef SIMULATOR
+    bool resumeReady;
+#endif
 
     values = lv_obj_get_user_data(GetPageBackground());
     if (values == NULL) {
         return;
     }
     GalleryCloseFullScreen(values);
+#ifndef SIMULATOR
+    if (values->localStorageActive) {
+        resumeReady = UsbMscResumeFromLocalStorage();
+        if (!resumeReady) {
+            printf("gallery usb storage resume failed\n");
+        }
+    }
+#endif
     SRAM_FREE(values);
 }
 
