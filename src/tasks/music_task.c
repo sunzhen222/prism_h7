@@ -5,6 +5,7 @@
 
 #include "FreeRTOS.h"
 #include "cmsis_os2.h"
+#include "drv_flash.h"
 #include "drv_i2s.h"
 #include "ff.h"
 #include "main.h"
@@ -35,29 +36,41 @@ typedef struct {
 
 typedef struct {
     FIL *file;
+    const uint8_t *flashData;
     Mp3Profile_t *profile;
+    uint32_t flashSize;
+    uint32_t flashOffset;
     uint32_t validBytes;
     uint32_t audioFreq;
     uint16_t frameSampleCount;
+    bool flashSource;
     bool endOfFile;
 } Mp3Playback_t;
+
+typedef enum {
+    MP3_SOURCE_FILE,
+    MP3_SOURCE_FLASH,
+} Mp3SourceType_t;
 
 typedef struct {
     uint32_t version;
     uint32_t elapsedSeconds;
     uint32_t fileOffset;
+    uint32_t flashAddress;
+    uint32_t flashSize;
+    Mp3SourceType_t sourceType;
     char path[PLAY_MUSIC_PATH_LENGTH];
 } MusicCommand_t;
 
 static void MusicTask(void *argument);
-static void PlayMp3(const char *path, uint32_t elapsedSeconds,
-                    uint32_t fileOffset);
+static bool QueueMusicCommand(MusicCommand_t *command);
+static void PlayMp3(const MusicCommand_t *command);
 static int FillMp3PcmHalf(Mp3Playback_t *playback,
                           mp3d_sample_t *pcmBuffer);
 static int DecodeNextMp3Frame(Mp3Playback_t *playback,
                               mp3d_sample_t *pcmBuffer,
                               mp3dec_frame_info_t *frameInfo);
-static bool FillMp3Input(FIL *file, uint32_t *validBytes, bool *endOfFile);
+static bool FillMp3Input(Mp3Playback_t *playback);
 static void ConsumeMp3Input(uint32_t *validBytes, uint32_t consumedBytes);
 static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount,
                               int channelCount);
@@ -87,7 +100,7 @@ void CreateMusicTask(void)
         .cb_size = sizeof(g_musicTaskControlBlock),
         .stack_mem = g_musicTaskStack,
         .stack_size = sizeof(g_musicTaskStack),
-        .priority = osPriorityAboveNormal,
+        .priority = osPriorityHigh1,
     };
 
     PlayMusicInit();
@@ -108,11 +121,9 @@ bool MusicTaskPlay(const char *path)
     return MusicTaskPlayFrom(path, 0, 0);
 }
 
-bool MusicTaskPlayFrom(const char *path, uint32_t elapsedSeconds,
-                       uint32_t fileOffset)
+bool MusicTaskPlayFrom(const char *path, uint32_t elapsedSeconds, uint32_t fileOffset)
 {
     MusicCommand_t command;
-    osStatus_t status;
     size_t pathLength;
 
     if (path == NULL) {
@@ -124,21 +135,50 @@ bool MusicTaskPlayFrom(const char *path, uint32_t elapsedSeconds,
         return false;
     }
 
+    memset(&command, 0, sizeof(command));
+    command.sourceType = MP3_SOURCE_FILE;
+    command.elapsedSeconds = elapsedSeconds;
+    command.fileOffset = fileOffset;
+    memcpy(command.path, path, pathLength + 1);
+    return QueueMusicCommand(&command);
+}
+
+bool MusicTaskPlayFlash(uint32_t flashAddress, uint32_t size)
+{
+    MusicCommand_t command;
+    uint32_t flashOffset;
+
+    if ((flashAddress < FLASH_BASE_ADDRESS) || (size == 0)) {
+        return false;
+    }
+    flashOffset = flashAddress - FLASH_BASE_ADDRESS;
+    if ((flashOffset > FLASH_SIZE_BYTES) ||
+            (size > FLASH_SIZE_BYTES - flashOffset)) {
+        return false;
+    }
+
+    memset(&command, 0, sizeof(command));
+    command.sourceType = MP3_SOURCE_FLASH;
+    command.flashAddress = flashAddress;
+    command.flashSize = size;
+    return QueueMusicCommand(&command);
+}
+
+static bool QueueMusicCommand(MusicCommand_t *command)
+{
+    osStatus_t status;
+
     status = osMutexAcquire(g_musicControlMutex, osWaitForever);
     if (status != osOK) {
         return false;
     }
-
     g_musicCommandVersion++;
     g_mp3StopRequested = true;
     g_mp3PauseRequested = false;
     osMessageQueueReset(g_musicQueue);
 
-    command.version = g_musicCommandVersion;
-    command.elapsedSeconds = elapsedSeconds;
-    command.fileOffset = fileOffset;
-    memcpy(command.path, path, pathLength + 1);
-    status = osMessageQueuePut(g_musicQueue, &command, 0, 0);
+    command->version = g_musicCommandVersion;
+    status = osMessageQueuePut(g_musicQueue, command, 0, 0);
     osMutexRelease(g_musicControlMutex);
     return status == osOK;
 }
@@ -208,22 +248,19 @@ static void MusicTask(void *argument)
         osMutexRelease(g_musicControlMutex);
 
         if (commandCurrent) {
-            PlayMp3(command.path, command.elapsedSeconds,
-                    command.fileOffset);
+            PlayMp3(&command);
         }
 
         osEventFlagsSet(g_musicEventFlags, MUSIC_EVENT_IDLE);
     }
 }
 
-static void PlayMp3(const char *path, uint32_t elapsedSeconds,
-                    uint32_t fileOffset)
+static void PlayMp3(const MusicCommand_t *command)
 {
     FIL file;
     FRESULT fileResult;
     Mp3Profile_t profile;
     Mp3Playback_t playback = {
-        .file = &file,
         .profile = &profile,
     };
     uint16_t dmaSampleCount;
@@ -235,32 +272,44 @@ static void PlayMp3(const char *path, uint32_t elapsedSeconds,
     bool dmaReady;
     bool waitOk;
     bool stopOk;
+    bool fileSource;
+    bool fileOpen = false;
     bool playbackCompleted = false;
 
-    fileResult = f_open(&file, path, FA_READ);
-    if (fileResult != FR_OK) {
-        printf("mp3 open failed, path=%s, error=%u\n", path,
-               (unsigned int)fileResult);
-        return;
-    }
-
-    if (fileOffset > 0) {
-        fileResult = f_lseek(&file, fileOffset);
+    fileSource = command->sourceType == MP3_SOURCE_FILE;
+    if (fileSource) {
+        fileResult = f_open(&file, command->path, FA_READ);
         if (fileResult != FR_OK) {
-            printf("mp3 seek failed, error=%u\n",
-                   (unsigned int)fileResult);
-            f_close(&file);
+            printf("mp3 open failed, path=%s, error=%u\n", command->path, (unsigned int)fileResult);
             return;
         }
-    }
+        fileOpen = true;
+        playback.file = &file;
 
-    PlayMusicPlaybackStarted(path, elapsedSeconds);
+        if (command->fileOffset > 0) {
+            fileResult = f_lseek(&file, command->fileOffset);
+            if (fileResult != FR_OK) {
+                printf("mp3 seek failed, error=%u\n", (unsigned int)fileResult);
+                f_close(&file);
+                return;
+            }
+        }
+        PlayMusicPlaybackStarted(command->path, command->elapsedSeconds);
+    } else {
+        playback.flashSource = true;
+        playback.flashData = (const uint8_t *)(uintptr_t)command->flashAddress;
+        playback.flashSize = command->flashSize;
+    }
 
     memset(&g_mp3Decoder, 0, sizeof(g_mp3Decoder));
     mp3dec_init(&g_mp3Decoder);
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-    printf("mp3 play started, path=%s\n", path);
+    if (fileSource) {
+        printf("mp3 play started, path=%s\n", command->path);
+    } else {
+        printf("mp3 play started, flash=0x%08lx, size=%lu\n", (unsigned long)command->flashAddress, (unsigned long)command->flashSize);
+    }
     ResetMp3Profile(&profile);
 
     firstHalfFrames = FillMp3PcmHalf(&playback, g_mp3PcmBuffer[0]);
@@ -344,12 +393,18 @@ playback_end:
         PrintMp3Profile(&profile, playback.audioFreq);
     }
 
-    fileResult = f_close(&file);
-    if (fileResult != FR_OK) {
-        printf("mp3 close failed, error=%u\n", (unsigned int)fileResult);
+    if (fileOpen) {
+        fileResult = f_close(&file);
+        if (fileResult != FR_OK) {
+            printf("mp3 close failed, error=%u\n", (unsigned int)fileResult);
+        }
     }
-    printf("mp3 play stopped, path=%s\n", path);
-    PlayMusicPlaybackStopped(path, playbackCompleted);
+    if (fileSource) {
+        printf("mp3 play stopped, path=%s\n", command->path);
+        PlayMusicPlaybackStopped(command->path, playbackCompleted);
+    } else {
+        printf("mp3 play stopped, flash=0x%08lx\n", (unsigned long)command->flashAddress);
+    }
 }
 
 static int FillMp3PcmHalf(Mp3Playback_t *playback,
@@ -450,9 +505,7 @@ static int DecodeNextMp3Frame(Mp3Playback_t *playback,
     for (;;) {
         if (playback->validBytes < MP3_INPUT_REFILL_THRESHOLD) {
             startCycles = DWT->CYCCNT;
-            inputReady = FillMp3Input(playback->file,
-                                      &playback->validBytes,
-                                      &playback->endOfFile);
+            inputReady = FillMp3Input(playback);
             elapsedCycles = DWT->CYCCNT - startCycles;
             playback->profile->readCycles += elapsedCycles;
             if (!inputReady) {
@@ -493,26 +546,43 @@ static int DecodeNextMp3Frame(Mp3Playback_t *playback,
     }
 }
 
-static bool FillMp3Input(FIL *file, uint32_t *validBytes, bool *endOfFile)
+static bool FillMp3Input(Mp3Playback_t *playback)
 {
     FRESULT fileResult;
     UINT readBytes = 0;
     UINT readSize;
+    uint32_t remainingBytes;
 
-    if (*endOfFile || (*validBytes == MP3_INPUT_BUFFER_SIZE)) {
+    if (playback->endOfFile ||
+            (playback->validBytes == MP3_INPUT_BUFFER_SIZE)) {
         return true;
     }
 
-    readSize = (UINT)(MP3_INPUT_BUFFER_SIZE - *validBytes);
-    fileResult = f_read(file, g_mp3InputBuffer + *validBytes, readSize,
-                        &readBytes);
-    if (fileResult != FR_OK) {
-        printf("mp3 read failed, error=%u\n", (unsigned int)fileResult);
-        return false;
+    readSize = (UINT)(MP3_INPUT_BUFFER_SIZE - playback->validBytes);
+    if (playback->flashSource) {
+        remainingBytes = playback->flashSize - playback->flashOffset;
+        if (readSize > remainingBytes) {
+            readSize = (UINT)remainingBytes;
+        }
+        if (readSize > 0) {
+            memcpy(g_mp3InputBuffer + playback->validBytes, playback->flashData + playback->flashOffset, readSize);
+            playback->flashOffset += readSize;
+            readBytes = readSize;
+        }
+    } else {
+        fileResult = f_read(playback->file, g_mp3InputBuffer + playback->validBytes, readSize, &readBytes);
+        if (fileResult != FR_OK) {
+            printf("mp3 read failed, error=%u\n", (unsigned int)fileResult);
+            return false;
+        }
     }
 
-    *validBytes += readBytes;
-    *endOfFile = readBytes < readSize;
+    playback->validBytes += readBytes;
+    if (playback->flashSource) {
+        playback->endOfFile = playback->flashOffset >= playback->flashSize;
+    } else {
+        playback->endOfFile = readBytes < readSize;
+    }
     return true;
 }
 

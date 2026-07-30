@@ -33,6 +33,7 @@
 #include "mic_test.h"
 #include "music_task.h"
 #include "software_version.h"
+#include "sounds.h"
 #include "sd_test.h"
 #include "touch_task.h"
 #include "usb_task.h"
@@ -59,6 +60,7 @@ void Startup(void)
     LcdInit();
     FlashInit();
     UiImageInit();
+    SoundsInit();
     DrawBootLogoOnLcd();
     I2sInit();
     RngInit();

@@ -61,6 +61,8 @@ del /q font.ota >nul 2>&1
 del /q font.bin >nul 2>&1
 del /q images.ota >nul 2>&1
 del /q images.bin >nul 2>&1
+del /q sounds.ota >nul 2>&1
+del /q sounds.bin >nul 2>&1
 del /q prism_h7.exe >nul 2>&1
 
 if "%build_simulator%"=="true" (
@@ -92,6 +94,13 @@ if "%build_simulator%"=="true" (
     popd
     endlocal
     exit /b 0
+)
+
+python "%SCRIPT_DIR%\tools\sounds\generate_sounds.py" "%SCRIPT_DIR%\resource\sounds" "%SCRIPT_DIR%\src\application\sounds.h" "sounds.bin"
+if errorlevel 1 (
+    popd
+    endlocal
+    exit /b 1
 )
 
 cmake .. -G "Ninja"
@@ -144,7 +153,13 @@ if exist prism_h7.bin (
             endlocal
             exit /b 1
         )
-        copy /B /Y "firmware.ota"+"font.ota"+"images.ota" "update.bin"
+        "%SCRIPT_DIR%\tools\ota_file_maker\OTA_File_Maker_Console.exe" mcu sounds.bin sounds.ota 0x90700000 aes
+        if errorlevel 1 (
+            popd
+            endlocal
+            exit /b 1
+        )
+        copy /B /Y "firmware.ota"+"font.ota"+"images.ota"+"sounds.ota" "update.bin"
         if errorlevel 1 (
             popd
             endlocal

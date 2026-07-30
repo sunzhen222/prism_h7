@@ -9,6 +9,8 @@
 #include "stdio.h"
 #include "drv_button.h"
 #include "images_declare.h"
+#include "music_task.h"
+#include "sounds.h"
 #include "touch_task.h"
 #include "user_fs.h"
 
@@ -248,12 +250,22 @@ static bool CameraTakePhoto(void)
 {
     GalleryPhoto_t photo;
     bool saved;
+    bool soundQueued;
+    bool soundsReady;
     bool storageReady;
 
     storageReady = FsMcuStorageReady();
     if (!storageReady) {
         printf("photo disabled while usb storage active\n");
         return false;
+    }
+
+    soundsReady = SoundsIsReady();
+    if (soundsReady) {
+        soundQueued = MusicTaskPlayFlash(SOUND_ADDRESS_SHUTTER_HARD, SOUND_SIZE_SHUTTER_HARD);
+        if (!soundQueued) {
+            printf("shutter sound queue failed\n");
+        }
     }
 
     saved = GallerySaveRgb565(g_cameraFrameBuffer, DCMI_FRAME_WIDTH, DCMI_FRAME_HEIGHT, true, &photo);
