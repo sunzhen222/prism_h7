@@ -1,6 +1,6 @@
 ---
 name: embedded
-description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中执行 STM32H723 固件编译、OTA 打包、J-Link 烧录、代码格式化、HAL 外设驱动开发、FreeRTOS/CMSIS-RTOS V2 任务开发、USB CDC 与串口测试命令开发，以及结合网表和芯片手册核对硬件信息。
+description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中执行 STM32H723 固件编译、完整 OTA 与片外 NOR 字体/图片/声音资源打包、J-Link 烧录、代码格式化、HAL 外设驱动开发、FreeRTOS/CMSIS-RTOS V2 任务开发、USB CDC 与串口测试命令开发，以及结合网表和芯片手册核对硬件信息。
 ---
 
 # 嵌入式开发技能 - prism_h7
@@ -11,7 +11,7 @@ description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中�
 - 构建系统：CMake + Ninja，工具链为 `arm-none-eabi-gcc`。
 - RTOS：FreeRTOS Kernel，使用 CMSIS-RTOS V2 API。
 - USB：USB Device CDC，配置为 USB OTG HS 控制器的 FS PHY 模式。
-- 固件升级：构建后将 `prism_h7.bin` 通过 AES 打包为 `update.bin`。
+- 固件升级：普通构建将 `prism_h7.bin` 通过 AES 打包为 `update.bin`；`full` 构建还会生成字体、图片和声音片外 NOR 资源，并合成为完整的多段 `update.bin`。
 
 ## 编译、打包与烧录
 
@@ -21,17 +21,22 @@ description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中�
 |------|------|
 | 增量编译 | `.\build.bat` |
 | 清除后重新编译 | `.\build.bat rebuild` |
+| 编译固件及全部片外 NOR 资源 | `.\build.bat full` |
+| 清除后编译固件及全部片外 NOR 资源 | `.\build.bat rebuild full` |
 | 编译并复制 OTA 包到匹配磁盘 | `.\build.bat copy` |
+| 编译完整 OTA 并复制到匹配磁盘 | `.\build.bat full copy` |
 | 编译并通过 J-Link 烧录 | `.\build.bat flash` |
 | 清除、编译并烧录 | `.\build.bat rebuild flash` |
 | 编译并启动模拟器 | `.\build.bat simulator` |
 | 启动中文字体音乐页验证 | `.\build.bat simulator fonttest` |
 | 仅格式化源码 | `.\astyle.bat` |
 
-`build.bat` 会组合识别 `rebuild`、`copy`、`flash`、`simulator` 和 `fonttest` 参数。固件使用工程根目录的 `build/` 作为输出目录，模拟器使用 `simulator_build/`。
+`build.bat` 会组合识别 `rebuild`、`full`、`copy`、`flash`、`simulator` 和 `fonttest` 参数。固件使用工程根目录的 `build/` 作为输出目录，模拟器使用 `simulator_build/`。
 
+- 不带 `full` 时，`update.bin` 只包含写入片内 Flash `0x08020000` 的固件段，不更新片外 NOR 资源。
+- 带 `full` 时，依次生成固件、字体、图片和声音 OTA 段，并严格按 `firmware.ota + font.ota + images.ota + sounds.ota` 合成为 `update.bin`。
 - `copy` 按容量 `768000` 到 `819200` 字节扫描可移动盘或本地盘，并复制为目标盘根目录的 `update.bin`。
-- `flash` 调用 `JLink -CommanderScript "../program.jlink"`，烧录 `build/prism_h7.hex`。
+- `flash` 调用 `JLink -CommanderScript "../program.jlink"`，只烧录包含片内固件的 `build/prism_h7.hex`，不会写入字体、图片或声音所在的片外 NOR 分区。片外资源必须使用 `full` 生成的 OTA 包安装。
 - `simulator` 使用 SDL2 构建并启动 PC 模拟器；`fonttest` 与其组合时直接进入带中文歌曲信息的音乐页。
 - `tools/ota_file_maker/key.json` 是 OTA 打包输入，不要随意改动或泄露其内容。
 
@@ -68,12 +73,46 @@ if errorlevel 1 exit /b 1
 
 文件顺序就是 bootloader 的解析和安装顺序。本项目固定先放固件段，再放字体及其他资源段。纯固件升级不需要合成，可直接把单个 `mcu` 段输出为 `update.bin`。合成前删除或覆盖旧的 `update.bin`，并在每次打包及合成后检查错误码；不要使用文本拼接命令处理 OTA 段。
 
+### 片外 NOR 资源分区与完整构建
+
+板载 W25Q128JV 容量为 16 MiB，通过 OCTOSPI1 memory-mapped 到 `0x90000000`。分区定义以 `src/core/flash_map.h` 为唯一依据，当前布局如下：
+
+| 分区 | NOR 偏移 | MCU 地址 | 容量 | 用途 |
+|------|----------|----------|------|------|
+| FONT | `0x000000` | `0x90000000` | 4 MiB | GB2312 中文字体包 |
+| IMAGES | `0x400000` | `0x90400000` | 3 MiB | UI 大图资源包 |
+| SOUNDS | `0x700000` | `0x90700000` | 1 MiB | 内置音频资源包 |
+| FATFS | `0x800000` | `0x90800000` | 2000 × 4 KiB | 照片和用户文件系统 |
+
+- 固定资源分区不能侵入 FATFS。调整字体、图片或声音容量时，必须同步修改 `src/core/flash_map.h`、对应生成工具的最大包大小以及 `build.bat` 中的 OTA 目标地址，并确认 `FLASH_ADDR_FATFS` 仍为预期地址。
+- 字体、图片和声音均为独立 BIN，不链接进 `prism_h7.bin`。固件只保存格式版本、资源偏移、大小和 memory-mapped 访问逻辑。
+- 图片包和声音包使用 5 个 `uint32_t` 字段的头部：magic、格式版本、总大小、资源数量、payload CRC32。启动时分别由 `UiImageInit()` 和 `SoundsInit()` 校验；校验失败时不得使用对应的 NOR 地址。
+- `full` 构建的固定流程为：生成 `prism_h7.bin`、生成 `font.bin`、打包 `images.bin`、打包 `sounds.bin`、分别 AES OTA 打包，最后按 `firmware.ota + font.ota + images.ota + sounds.ota` 顺序二进制合成 `update.bin`。
+- 四个 OTA 段的目标地址固定为：固件 `0x08020000`、字体 `0x90000000`、图片 `0x90400000`、声音 `0x90700000`。修改分区后不得只改其中一处。
+- 新增或修改任意片外资源后，交付和验证必须使用 `.\build.bat full`；只运行 `.\build.bat` 会留下旧的片外资源。
+
+#### UI 图片资源
+
+- 原始图片位于 `src/ui/images/resource/RGB565/` 和 `src/ui/images/resource/RBG565A8/`。
+- `src/ui/images/generate_img_c.bat` 调用 LVGL 图片转换脚本生成 C 描述符，再由 `src/ui/images/update_images.py externalize` 将宽或高超过 64 像素的图片数据改为片外 NOR 地址；小图仍保留为固件内 C 数组。
+- `src/ui/images/update_images.py pack build/images.bin` 按 `image_offsets.h` 中的偏移生成图片包并计算 CRC。当前最大包大小为 3 MiB，必须与 `FLASH_SIZE_IMAGES` 一致。
+- 固件中的图片描述符通过 `FLASH_BASE_ADDRESS + FLASH_ADDR_IMAGES + UI_IMAGE_OFFSET_*` 直接访问 memory-mapped 数据；使用前检查 `UiImageIsReady()`。
+- 图片源或生成描述符发生变化后，先运行 `src/ui/images/generate_img_c.bat` 更新 C 文件、声明和偏移，再执行 `.\build.bat full`。
+
+#### 声音资源
+
+- `tools/sounds/generate_sounds.py` 会按文件名排序扫描 `resource/sounds/` 下的所有普通文件，以 4 字节对齐写入 `sounds.bin`，并自动生成 `src/application/sounds.h`。
+- `sounds.h` 保存每个声音的 `SOUND_OFFSET_*`、`SOUND_SIZE_*` 和 `SOUND_ADDRESS_*`；该文件是生成物，不要手工维护资源偏移。
+- `SoundsInit()` 在启动时校验声音包头和 payload CRC，使用声音地址前先检查 `SoundsIsReady()`。
+- MP3 文件可以通过 `MusicTaskPlayFlash(SOUND_ADDRESS_*, SOUND_SIZE_*)` 从 NOR 播放；MusicTask 会把 memory-mapped 数据分块复制到内部 MP3 输入缓冲，再复用 minimp3 和 I2S DMA 解码播放链路。
+- 新增声音文件后直接放入 `resource/sounds/`，执行 `.\build.bat full`。构建脚本会在编译固件前重新生成 `sounds.h` 和 `sounds.bin`，再把 `sounds.ota` 写往 `0x90700000`。
+
 ### 中文字体生成与打包
 
 - 字体源文件为 `src/ui/fonts/SourceHanSansSC-Normal.otf`。
 - `tools/font/generate_font.py` 调用固定版本 `lv_font_conv@1.5.3`，生成 14 px、4 bpp、无压缩点阵的 GB2312 字体，共 7540 个字符。
 - 生成物 `build/font.bin` 是独立 NOR 字体包，不参与 MCU 固件编译；包内包含字体头、字形描述符和点阵，目标地址固定为 `0x90000000`。
-- `build.bat` 分别生成 `firmware.ota` 和 `font.ota`，然后严格按 `firmware.ota + font.ota` 合成 `update.bin`。
+- 字体只在 `full` 构建中生成和更新，并作为完整 OTA 的第二段写入 `0x90000000`。
 - 固件通过 LVGL fallback 保持 Montserrat 英文字体不变，仅在主字体缺少字形时从 memory-mapped NOR 读取字体。
 - 模拟器从 `simulator_build/font.bin` 加载同一格式资源，共用头部校验、CRC、二分查字和 A4 点阵回调；启动时还会校验中文 glyph，不能用 PC 系统字体代替该验证。
 - 字体 BIN 同时携带 GB2312 双字节编码到 Unicode 的常量时间查找表，音乐 ID3 编码标记为 `0` 但实际保存 GB2312/GBK 文本时复用该片外映射转换为 UTF-8，不在固件中重复保存转换表。
@@ -90,6 +129,10 @@ if errorlevel 1 exit /b 1
 | `prism_h7.elf` | 含调试信息的 ELF 固件 |
 | `prism_h7.bin` | 裸二进制固件 |
 | `font.bin` | 写入 `0x90000000` 的独立 GB2312 NOR 字体包 |
+| `images.bin` | 写入 `0x90400000` 的独立 UI 图片资源包 |
+| `sounds.bin` | 写入 `0x90700000` 的独立声音资源包 |
+| `firmware.ota` | 固件 OTA 单段 |
+| `font.ota` / `images.ota` / `sounds.ota` | `full` 构建生成的片外资源 OTA 单段 |
 | `prism_h7.hex` | J-Link 使用的 Intel HEX 固件 |
 | `prism_h7.map` | 链接映射和内存分布 |
 | `update.bin` | AES 打包后的 OTA 文件 |
@@ -142,6 +185,7 @@ uint8_t g_bdmaBuffer[1024];
 
 ```text
 src/
+  application/   相机、音乐、图库、声音资源地址和业务逻辑
   core/          主函数、启动流程、中断、HAL 配置和系统文件
   driver/        DCMI、DFSDM、FMC、GPIO、I2C、I2S、LCD、QSPI、Touch、UART 等驱动
   tasks/         CMSIS-RTOS V2 任务：启动、命令、测试和触摸任务
@@ -150,9 +194,11 @@ src/
   FreeRTOS/      FreeRTOS Kernel、CMSIS-RTOS V2 封装和扩展
   usb_device/    USB Device CDC 应用、Target 适配层及 ST USB Device Library
   st_libs/       STM32H7 HAL 和 CMSIS
+  ui/            LVGL 页面、组件、字体、图片和主题
 cmake/           Arm GCC 工具链配置
 hardware/        当前硬件网表和芯片数据手册
-tools/           AStyle 与 OTA 打包工具
+resource/sounds/ 内置声音源文件
+tools/           AStyle、字体、声音和 OTA 打包工具
 build/           CMake/Ninja 构建产物
 ```
 
@@ -227,5 +273,8 @@ build/           CMake/Ninja 构建产物
 - CMake 缓存或生成文件异常：运行 `.\build.bat rebuild`。
 - `copy` 未复制：确认目标盘已挂载且容量落在脚本指定区间；脚本找不到匹配盘时只警告并跳过复制。
 - J-Link 烧录失败：确认设备为 STM32H723ZG、SWD 连接正常、`JLink` 在 `PATH` 中，且 `build/prism_h7.hex` 已生成。
+- 片外图片、字体或声音未更新：确认使用的是 `.\build.bat full` 生成的完整 `update.bin` 并通过 bootloader 安装；`.\build.bat flash` 不写片外 NOR。
+- 声音资源不可用：核对启动时 `SoundsInit()` 校验结果、`sounds.h` 地址和大小、`sounds.bin` 包头，以及 OTA 目标地址是否为 `0x90700000`。
+- 图片资源不可用：核对 `UiImageInit()` 校验结果、`image_offsets.h`、`images.bin` 大小是否小于 3 MiB，以及 OTA 目标地址是否为 `0x90400000`。
 - 新源码未参与编译：先确认文件位于被 glob 的目录；若为 HAL、FreeRTOS、新目录或特殊模块，显式更新 `CMakeLists.txt` 后重新配置。
 - RAM 或任务栈不足：结合 `prism_h7.map`、FreeRTOS heap 统计以及各任务 `stack_size` 定位，不要仅凭总 RAM 数值判断。
