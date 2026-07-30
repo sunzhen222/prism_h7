@@ -343,14 +343,12 @@ static void UsbCheckUpdateFile(void)
     FSIZE_t fileSize;
     uint32_t currentTick;
     bool fileValid;
+    bool mscActive;
+    bool mscSuspended = false;
+    bool resumeReady;
     bool storageReady;
 
     if (!g_usbUpdateCheckPending) {
-        return;
-    }
-
-    storageReady = FsMcuStorageReady();
-    if (!storageReady) {
         return;
     }
 
@@ -359,20 +357,43 @@ static void UsbCheckUpdateFile(void)
         return;
     }
     g_usbUpdateCheckPending = false;
-    result = f_open(&file, "0:update.bin", FA_OPEN_EXISTING | FA_READ);
-    if (result != FR_OK) {
-        return;
+
+    mscActive = UsbMscStorageActive();
+    if (mscActive) {
+        mscSuspended = UsbEnterLocalStorageMode();
+        if (!mscSuspended) {
+            return;
+        }
     }
 
-    fileSize = f_size(&file);
-    fileValid = UsbUpdateFileValid(&file);
-    f_close(&file);
-    if (!fileValid) {
-        return;
-    }
+    do {
+        storageReady = FsMcuStorageReady();
+        if (!storageReady) {
+            break;
+        }
 
-    printf("usb update file detected, size=%lu\n", (unsigned long)fileSize);
-    NVIC_SystemReset();
+        result = f_open(&file, "0:update.bin", FA_OPEN_EXISTING | FA_READ);
+        if (result != FR_OK) {
+            break;
+        }
+
+        fileSize = f_size(&file);
+        fileValid = UsbUpdateFileValid(&file);
+        f_close(&file);
+        if (!fileValid) {
+            break;
+        }
+
+        printf("usb update file detected, size=%lu\n", (unsigned long)fileSize);
+        NVIC_SystemReset();
+    } while (0);
+
+    if (mscSuspended) {
+        resumeReady = UsbExitLocalStorageMode();
+        if (!resumeReady) {
+            printf("usb storage reconnect failed\n");
+        }
+    }
 }
 
 static bool UsbUpdateFileValid(FIL *file)
