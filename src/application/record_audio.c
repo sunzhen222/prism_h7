@@ -19,6 +19,7 @@
 #define RECORD_AUDIO_WRITE_BLOCK_COUNT  128
 #define RECORD_AUDIO_WRITE_QUEUE_LENGTH (RECORD_AUDIO_WRITE_BLOCK_COUNT + 1)
 #define RECORD_AUDIO_WRITER_STACK_SIZE  (8 * 1024)
+#define RECORD_AUDIO_GAIN               16
 
 typedef struct {
     uint32_t blockIndex;
@@ -56,6 +57,7 @@ static void WriteLe16(uint8_t *data, uint16_t value);
 static void WriteLe32(uint8_t *data, uint32_t value);
 static void BuildWavHeader(uint8_t *header, uint32_t sampleRate, uint32_t dataSize);
 static bool WriteFileData(FIL *file, const void *data, uint32_t size);
+static void CopyAmplifiedSamples(int16_t *destination, const int16_t *source, uint32_t sampleCount);
 static bool RecordAudioStorageAccessBegin(void);
 static void RecordAudioStorageAccessEnd(void);
 static void CloseRecordFile(void);
@@ -238,7 +240,7 @@ RecordAudioProcessResult_t RecordAudioProcess(void)
 
     writeMessage.blockIndex = g_recordAudioWriteBlockIndex;
     writeMessage.dataSize = writeSamples * sizeof(int16_t);
-    memcpy(&g_recordAudioWriteBuffer[writeMessage.blockIndex * RECORD_AUDIO_WRITE_BLOCK_SIZE], &g_recordAudioBuffer[sampleOffset], writeMessage.dataSize);
+    CopyAmplifiedSamples((int16_t *)&g_recordAudioWriteBuffer[writeMessage.blockIndex * RECORD_AUDIO_WRITE_BLOCK_SIZE], &g_recordAudioBuffer[sampleOffset], writeSamples);
     queueStatus = osMessageQueuePut(g_recordAudioWriteQueue, &writeMessage, 0, 0);
     if (queueStatus != osOK) {
         osSemaphoreRelease(g_recordAudioFreeBlockSemaphore);
@@ -479,6 +481,23 @@ static bool WriteFileData(FIL *file, const void *data, uint32_t size)
 
     fileResult = f_write(file, data, size, &writtenBytes);
     return (fileResult == FR_OK) && (writtenBytes == size);
+}
+
+static void CopyAmplifiedSamples(int16_t *destination, const int16_t *source, uint32_t sampleCount)
+{
+    uint32_t sampleIndex;
+
+    for (sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++) {
+        int32_t amplifiedSample;
+
+        amplifiedSample = (int32_t)source[sampleIndex] * RECORD_AUDIO_GAIN;
+        if (amplifiedSample > 32767) {
+            amplifiedSample = 32767;
+        } else if (amplifiedSample < -32768) {
+            amplifiedSample = -32768;
+        }
+        destination[sampleIndex] = (int16_t)amplifiedSample;
+    }
 }
 
 static bool RecordAudioStorageAccessBegin(void)
