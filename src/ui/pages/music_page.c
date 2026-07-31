@@ -301,7 +301,7 @@ static void CreateTrackList(MusicPageValues_t *values)
         title = lv_label_create(button);
         lv_obj_set_width(title, 232);
         lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
-        lv_label_set_text(title, track.title);
+        lv_label_set_text(title, track.fileName);
         lv_obj_align(title, LV_ALIGN_TOP_LEFT, 4, 2);
 
         info = lv_label_create(button);
@@ -334,7 +334,7 @@ static void UpdateTrackDisplay(MusicPageValues_t *values)
         return;
     }
 
-    lv_label_set_text(values->titleLabel, track.title);
+    lv_label_set_text(values->titleLabel, track.fileName);
     lv_label_set_text_fmt(values->infoLabel, "%s  /  %s", track.artist,
                           track.album);
     UpdateTimeLabel(values);

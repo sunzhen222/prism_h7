@@ -57,6 +57,8 @@ static bool JoinPath(char *destination, size_t destinationSize,
                      const char *directory, const char *name);
 static void CopyText(char *destination, size_t destinationSize,
                      const char *source);
+static const char *GetFileName(const char *path);
+static void RemoveMp3Extension(char *fileName);
 static PlayMusicNode_t *GetTrackNode(uint32_t index);
 static void CopyTrack(const PlayMusicNode_t *node, PlayMusicTrack_t *track);
 static void SetTrackFallback(PlayMusicNode_t *node);
@@ -579,34 +581,53 @@ static PlayMusicNode_t *GetTrackNode(uint32_t index)
 
 static void CopyTrack(const PlayMusicNode_t *node, PlayMusicTrack_t *track)
 {
+    const char *fileName;
+
+    fileName = GetFileName(node->path);
     CopyText(track->path, sizeof(track->path), node->path);
     CopyText(track->title, sizeof(track->title), node->title);
+    CopyText(track->fileName, sizeof(track->fileName), fileName);
+    RemoveMp3Extension(track->fileName);
     CopyText(track->artist, sizeof(track->artist), node->artist);
     CopyText(track->album, sizeof(track->album), node->album);
     track->durationSeconds = node->durationSeconds;
 }
 
+static const char *GetFileName(const char *path)
+{
+    const char *fileName;
+    size_t index;
+
+    fileName = path;
+    index = 0;
+    while (path[index] != '\0') {
+        if (path[index] == '/') {
+            fileName = &path[index + 1];
+        }
+        index++;
+    }
+    return fileName;
+}
+
+static void RemoveMp3Extension(char *fileName)
+{
+    size_t length;
+    bool mp3Extension;
+
+    mp3Extension = IsMp3File(fileName);
+    if (mp3Extension) {
+        length = strlen(fileName);
+        fileName[length - 4] = '\0';
+    }
+}
+
 static void SetTrackFallback(PlayMusicNode_t *node)
 {
     const char *fileName;
-    size_t titleLength;
 
-    fileName = node->path;
-    titleLength = 0;
-    while (node->path[titleLength] != '\0') {
-        if (node->path[titleLength] == '/') {
-            fileName = &node->path[titleLength + 1];
-        }
-        titleLength++;
-    }
+    fileName = GetFileName(node->path);
     CopyText(node->title, PLAY_MUSIC_TITLE_LENGTH, fileName);
-    titleLength = 0;
-    while (node->title[titleLength] != '\0') {
-        titleLength++;
-    }
-    if ((titleLength > 4) && (node->title[titleLength - 4] == '.')) {
-        node->title[titleLength - 4] = '\0';
-    }
+    RemoveMp3Extension(node->title);
     CopyText(node->artist, PLAY_MUSIC_ARTIST_LENGTH, "unknown artist");
     CopyText(node->album, PLAY_MUSIC_ALBUM_LENGTH, "unknown album");
 }

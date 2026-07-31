@@ -23,7 +23,7 @@ static lv_obj_t *g_loraSignalImage;
 static lv_obj_t *g_musicPlayLabel;
 static lv_obj_t *g_musicTitleLabel;
 static lv_timer_t *g_batteryPadTimer;
-static char g_musicTitle[PLAY_MUSIC_TITLE_LENGTH];
+static char g_musicFileName[PLAY_MUSIC_FILE_NAME_LENGTH];
 static bool g_musicVisible;
 
 static void BatteryPadTimerFunc(lv_timer_t *timer);
@@ -143,7 +143,7 @@ static void MusicTimerFunc(lv_timer_t *timer)
     PlayMusicTrack_t track;
     PlayMusicState_t state;
     bool trackAvailable;
-    bool titleChanged;
+    bool fileNameChanged;
 
     (void)timer;
     state = PlayMusicGetState();
@@ -161,10 +161,10 @@ static void MusicTimerFunc(lv_timer_t *timer)
         return;
     }
 
-    titleChanged = strcmp(g_musicTitle, track.title) != 0;
-    if (!g_musicVisible || titleChanged) {
-        memcpy(g_musicTitle, track.title, sizeof(g_musicTitle));
-        lv_label_set_text(g_musicTitleLabel, g_musicTitle);
+    fileNameChanged = strcmp(g_musicFileName, track.fileName) != 0;
+    if (!g_musicVisible || fileNameChanged) {
+        memcpy(g_musicFileName, track.fileName, sizeof(g_musicFileName));
+        lv_label_set_text(g_musicTitleLabel, g_musicFileName);
     }
     lv_obj_remove_flag(g_musicPlayLabel, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(g_musicTitleLabel, LV_OBJ_FLAG_HIDDEN);

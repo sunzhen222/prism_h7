@@ -6,6 +6,7 @@
 
 #define PLAY_MUSIC_PATH_LENGTH   266
 #define PLAY_MUSIC_TITLE_LENGTH  64
+#define PLAY_MUSIC_FILE_NAME_LENGTH 256
 #define PLAY_MUSIC_ARTIST_LENGTH 48
 #define PLAY_MUSIC_ALBUM_LENGTH  48
 
@@ -18,6 +19,7 @@ typedef enum {
 typedef struct {
     char path[PLAY_MUSIC_PATH_LENGTH];
     char title[PLAY_MUSIC_TITLE_LENGTH];
+    char fileName[PLAY_MUSIC_FILE_NAME_LENGTH];
     char artist[PLAY_MUSIC_ARTIST_LENGTH];
     char album[PLAY_MUSIC_ALBUM_LENGTH];
     uint32_t durationSeconds;
