@@ -110,7 +110,7 @@ static void ScannerCreateBaseUi(void)
 #ifdef SIMULATOR
     lv_label_set_text(hint, "Camera scanning is available on device only");
 #else
-    lv_label_set_text(hint, "Place a QR code inside the frame");
+    lv_label_set_text(hint, "Keep the QR code and white border inside the frame");
 #endif
     lv_obj_set_width(hint, 260);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);

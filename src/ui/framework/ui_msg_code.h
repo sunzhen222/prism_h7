@@ -9,7 +9,7 @@ typedef struct {
     int8_t rssi;
 } UiMsgWifiStatus_t;
 
-#define UI_MSG_QR_TEXT_MAX_LENGTH 768
+#define UI_MSG_QR_TEXT_MAX_LENGTH 2304
 
 typedef struct {
     uint32_t length;

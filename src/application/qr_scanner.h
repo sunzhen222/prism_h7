@@ -4,10 +4,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define QR_SCANNER_IMAGE_WIDTH  256
-#define QR_SCANNER_IMAGE_HEIGHT 256
-#define QR_SCANNER_IMAGE_X      32
-#define QR_SCANNER_IMAGE_Y      112
+#define QR_SCANNER_IMAGE_WIDTH   320
+#define QR_SCANNER_IMAGE_HEIGHT  320
+#define QR_SCANNER_IMAGE_X       0
+#define QR_SCANNER_IMAGE_Y       80
+#define QR_SCANNER_GUIDE_MARGIN  16
 
 void QrScannerInit(void);
 void QrScannerStart(void);

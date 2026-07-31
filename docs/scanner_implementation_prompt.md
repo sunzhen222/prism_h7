@@ -18,10 +18,10 @@
 ## 资源与实现约束
 
 - 相机帧保持现有 320×480 RGB565 PSRAM 缓冲。
-- 扫码灰度图使用中央 256×256 区域，仅灰度字节缓冲放入 PSRAM。
+- 扫码灰度图使用中央 320×320 区域，仅灰度字节缓冲放入 PSRAM；引导框相对识别区域内缩，确保二维码静区完整进入灰度图。
 - quirc 的结构体和工作状态放内部 SRAM，不能放 PSRAM。
 - 使用 `QUIRC_FLOAT_TYPE=float` 和 `QUIRC_USE_TGMATH`。
-- 限制为 QR Version 10、`QUIRC_MAX_PAYLOAD=768`，避免高版本原始码字或 quirc 临时数据越过工作缓冲和 `BackgroundTask` 栈边界。
+- 限制为 QR Version 20、`QUIRC_MAX_PAYLOAD=2304`，覆盖 Version 20 的原始码字和最长数字模式内容，并确保 quirc 临时数据不越过工作缓冲和 `BackgroundTask` 栈边界。
 - quirc 初始化后不在逐帧路径中动态申请或释放内存。
 - 使用 CMSIS-RTOS V2 消息和互斥量同步 UI 与 `BackgroundTask`。
 - 结果通过现有 UI 用户消息通道发送，页面只在 UI 任务中操作 LVGL。
