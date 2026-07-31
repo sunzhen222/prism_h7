@@ -17,6 +17,7 @@ extern Page_t g_scannerPage;
 extern Page_t g_musicPage;
 extern Page_t g_galleryPage;
 extern Page_t g_recorderPage;
+extern Page_t g_soundMeterPage;
 extern Page_t g_recordPlaybackPage;
 
 #endif

@@ -79,6 +79,9 @@ void DeviceSettingsSetTouchWakeupEnabled(bool enabled);
 DeviceTheme_t DeviceSettingsGetTheme(void);
 void DeviceSettingsSetTheme(DeviceTheme_t theme);
 
+int32_t DeviceSettingsGetSoundMeterCalibration(void);
+void DeviceSettingsSetSoundMeterCalibration(int32_t calibration);
+
 void PrintDeviceSettings(void);
 
 void DeviceSettingsTest(int argc, char *argv[]);

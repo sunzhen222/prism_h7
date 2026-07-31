@@ -39,6 +39,7 @@
 #include "touch_task.h"
 #include "usb_task.h"
 #include "wireless_task.h"
+#include "sound_meter_task.h"
 #include "ui_task.h"
 #include "ui_image.h"
 #include "user_fs.h"
@@ -85,6 +86,7 @@ void Startup(void)
     CreateCmdTask();
     UartStart();
     CreateAudioTask();
+    CreateSoundMeterTask();
     CreateUiTask();
     CreateBackgroundTask();
     CreateWirelessTask();

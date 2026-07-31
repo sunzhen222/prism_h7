@@ -38,6 +38,7 @@
 #define KEY_LOCK_SCREEN_TIME                "lock_screen_time"
 #define KEY_TOUCH_WAKEUP_ENABLED            "touch_wakeup_enabled"
 #define KEY_THEME                           "theme"
+#define KEY_SOUND_METER_CALIBRATION         "sound_meter_calibration"
 
 #define DEFAULT_BRIGHTNESS                  100
 #define DEFAULT_VOLUME                      70
@@ -61,6 +62,7 @@
 #define DEFAULT_LOCK_SCREEN_TIME            60
 #define DEFAULT_TOUCH_WAKEUP_ENABLED        true
 #define DEFAULT_THEME                       DEVICE_THEME_AURORA_GLASS
+#define DEFAULT_SOUND_METER_CALIBRATION     0
 
 typedef struct {
     uint32_t brightness;
@@ -85,6 +87,7 @@ typedef struct {
     uint32_t lockScreenTime;
     bool touchWakeupEnabled;
     DeviceTheme_t theme;
+    int32_t soundMeterCalibration;
 } DeviceSettings_t;
 
 static void SaveDeviceSettingsSync(void);
@@ -371,6 +374,22 @@ void DeviceSettingsSetTheme(DeviceTheme_t theme)
     g_deviceSettings.theme = theme;
 }
 
+int32_t DeviceSettingsGetSoundMeterCalibration(void)
+{
+    return g_deviceSettings.soundMeterCalibration;
+}
+
+void DeviceSettingsSetSoundMeterCalibration(int32_t calibration)
+{
+    if (calibration < -50) {
+        calibration = -50;
+    }
+    if (calibration > 50) {
+        calibration = 50;
+    }
+    g_deviceSettings.soundMeterCalibration = calibration;
+}
+
 void SaveDeviceSettings(void)
 {
     SaveDeviceSettingsSync();
@@ -464,6 +483,7 @@ static bool GetDeviceSettingsFromJsonString(const char *string)
         g_deviceSettings.lockScreenTime = GetIntValue(rootJson, KEY_LOCK_SCREEN_TIME, DEFAULT_LOCK_SCREEN_TIME);
         g_deviceSettings.touchWakeupEnabled = GetBoolValue(rootJson, KEY_TOUCH_WAKEUP_ENABLED, DEFAULT_TOUCH_WAKEUP_ENABLED);
         g_deviceSettings.theme = GetIntValue(rootJson, KEY_THEME, DEFAULT_THEME);
+        DeviceSettingsSetSoundMeterCalibration(GetIntValue(rootJson, KEY_SOUND_METER_CALIBRATION, DEFAULT_SOUND_METER_CALIBRATION));
         if (g_deviceSettings.theme >= DEVICE_THEME_COUNT) {
             g_deviceSettings.theme = DEFAULT_THEME;
         }
@@ -503,6 +523,7 @@ static char *GetJsonStringFromDeviceSettings(void)
     cJSON_AddItemToObject(rootJson, KEY_LOCK_SCREEN_TIME, cJSON_CreateNumber(g_deviceSettings.lockScreenTime));
     cJSON_AddItemToObject(rootJson, KEY_TOUCH_WAKEUP_ENABLED, cJSON_CreateBool(g_deviceSettings.touchWakeupEnabled));
     cJSON_AddItemToObject(rootJson, KEY_THEME, cJSON_CreateNumber(g_deviceSettings.theme));
+    cJSON_AddItemToObject(rootJson, KEY_SOUND_METER_CALIBRATION, cJSON_CreateNumber(g_deviceSettings.soundMeterCalibration));
     retStr = cJSON_Print(rootJson);
     RemoveFormatChar(retStr);
     cJSON_Delete(rootJson);
@@ -536,6 +557,7 @@ static void SetDefaultDeviceSettings(void)
     g_deviceSettings.lockScreenTime = DEFAULT_LOCK_SCREEN_TIME;
     g_deviceSettings.touchWakeupEnabled = DEFAULT_TOUCH_WAKEUP_ENABLED;
     g_deviceSettings.theme = DEFAULT_THEME;
+    g_deviceSettings.soundMeterCalibration = DEFAULT_SOUND_METER_CALIBRATION;
 }
 
 static void CopyStringValue(char *dst, size_t dstSize, const char *src)
