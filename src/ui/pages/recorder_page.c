@@ -507,7 +507,7 @@ static void CenterButtonEventHandler(lv_event_t *event)
         values->state = RECORDER_STATE_RECORDING;
     } else if (values->state == RECORDER_STATE_REVIEW) {
 #ifndef SIMULATOR
-        playbackQueued = AudioTaskPlayWav(values->recordPath, 0);
+        playbackQueued = AudioTaskPlayWavMaxVolume(values->recordPath, 0);
         if (!playbackQueued) {
             ShowRecorderWarning("Unable to play recording");
             return;

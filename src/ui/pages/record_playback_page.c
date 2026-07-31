@@ -811,7 +811,7 @@ static bool StartPlayback(PlaybackPageValues_t *values)
     if ((pathLength < 0) || ((size_t)pathLength >= sizeof(path))) {
         return false;
     }
-    playbackQueued = AudioTaskPlayWav(path, values->elapsedDeciseconds);
+    playbackQueued = AudioTaskPlayWavMaxVolume(path, values->elapsedDeciseconds);
     return playbackQueued;
 }
 #endif

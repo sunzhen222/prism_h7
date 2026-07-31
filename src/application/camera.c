@@ -283,7 +283,7 @@ static bool CameraTakePhoto(void)
 
     soundsReady = SoundsIsReady();
     if (soundsReady) {
-        soundQueued = AudioTaskPlayFlash(SOUND_ADDRESS_SHUTTER_HARD, SOUND_SIZE_SHUTTER_HARD);
+        soundQueued = AudioTaskPlayFlashMaxVolume(SOUND_ADDRESS_SHUTTER_HARD, SOUND_SIZE_SHUTTER_HARD);
         if (!soundQueued) {
             printf("shutter sound queue failed\n");
         }

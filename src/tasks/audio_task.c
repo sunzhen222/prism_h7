@@ -90,8 +90,7 @@ static int DecodeNextMp3Frame(Mp3Playback_t *playback,
                               mp3dec_frame_info_t *frameInfo);
 static bool FillMp3Input(Mp3Playback_t *playback);
 static void ConsumeMp3Input(uint32_t *validBytes, uint32_t consumedBytes);
-static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount,
-                              int channelCount);
+static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount, int channelCount, bool maxVolume);
 static bool WaitMp3Dma(Mp3Profile_t *profile, uint32_t *freeHalf);
 static bool WaitAudioDma(uint32_t timeout, uint32_t *freeHalf);
 static void ResetMp3Profile(Mp3Profile_t *profile);
@@ -166,7 +165,7 @@ bool AudioTaskPlayFrom(const char *path, uint32_t elapsedSeconds, uint32_t fileO
     return QueueAudioCommand(&command);
 }
 
-bool AudioTaskPlayFlash(uint32_t flashAddress, uint32_t size)
+bool AudioTaskPlayFlashMaxVolume(uint32_t flashAddress, uint32_t size)
 {
     AudioCommand_t command;
     uint32_t flashOffset;
@@ -188,7 +187,7 @@ bool AudioTaskPlayFlash(uint32_t flashAddress, uint32_t size)
     return QueueAudioCommand(&command);
 }
 
-bool AudioTaskPlayWav(const char *path, uint32_t elapsedDeciseconds)
+bool AudioTaskPlayWavMaxVolume(const char *path, uint32_t elapsedDeciseconds)
 {
     AudioCommand_t command;
     size_t pathLength;
@@ -557,7 +556,6 @@ static int FillWavPcmHalf(FIL *file, uint32_t *remainingBytes, uint16_t channelC
     uint32_t readSize;
     uint32_t sampleIndex;
     uint32_t outputSampleCount;
-    uint8_t volume;
     bool accessReady;
 
     memset(pcmBuffer, 0, MP3_DMA_HALF_SAMPLE_CAPACITY * sizeof(*pcmBuffer));
@@ -601,15 +599,6 @@ static int FillWavPcmHalf(FIL *file, uint32_t *remainingBytes, uint16_t channelC
         memcpy(pcmBuffer, g_mp3InputBuffer, outputSampleCount * sizeof(*pcmBuffer));
     }
 
-    volume = PlayMusicGetVolume();
-    if (volume < 100) {
-        for (sampleIndex = 0; sampleIndex < outputSampleCount; sampleIndex++) {
-            int32_t scaledSample;
-
-            scaledSample = (int32_t)pcmBuffer[sampleIndex] * volume / 100;
-            pcmBuffer[sampleIndex] = (int16_t)scaledSample;
-        }
-    }
     I2sPrepareDmaBuffer(pcmBuffer, MP3_DMA_HALF_SAMPLE_CAPACITY);
     return (int)frameCount;
 }
@@ -865,8 +854,7 @@ static int FillMp3PcmHalf(Mp3Playback_t *playback,
         }
 
         startCycles = DWT->CYCCNT;
-        pcmSampleCount = PrepareMp3Pcm(frameBuffer, sampleCount,
-                                       frameInfo.channels);
+        pcmSampleCount = PrepareMp3Pcm(frameBuffer, sampleCount, frameInfo.channels, playback->flashSource);
         elapsedCycles = DWT->CYCCNT - startCycles;
         playback->profile->pcmCycles += elapsedCycles;
 
@@ -1005,8 +993,7 @@ static void ConsumeMp3Input(uint32_t *validBytes, uint32_t consumedBytes)
     }
 }
 
-static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount,
-                              int channelCount)
+static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount, int channelCount, bool maxVolume)
 {
     uint16_t outputSampleCount;
     uint8_t volume;
@@ -1021,7 +1008,11 @@ static uint16_t PrepareMp3Pcm(mp3d_sample_t *pcmBuffer, int sampleCount,
     }
 
     outputSampleCount = (uint16_t)(sampleCount * 2);
-    volume = PlayMusicGetVolume();
+    if (maxVolume) {
+        volume = 100;
+    } else {
+        volume = PlayMusicGetVolume();
+    }
     if (volume < 100) {
         for (uint16_t index = 0; index < outputSampleCount; index++) {
             int32_t scaledSample;
