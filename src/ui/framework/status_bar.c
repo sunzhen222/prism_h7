@@ -1,19 +1,30 @@
 #include "status_bar.h"
 
+#include <string.h>
+
 #include "images_declare.h"
 #include "battery.h"
 #include "lvgl.h"
+#include "play_music.h"
 #include "ui_msg.h"
 #include "user_assert.h"
 
+#define STATUS_BAR_MUSIC_TITLE_WIDTH 170
+#define STATUS_BAR_MUSIC_TIMER_PERIOD 100
+
 static const lv_image_dsc_t *GetWifiSignalImageByRssi(int8_t rssi);
+static void MusicTimerFunc(lv_timer_t *timer);
 
 static lv_obj_t *g_statusBar;
 static lv_obj_t *g_batteryImage;
 static lv_obj_t *g_batteryPad;
 static lv_obj_t *g_wifiImage;
 static lv_obj_t *g_loraSignalImage;
+static lv_obj_t *g_musicPlayLabel;
+static lv_obj_t *g_musicTitleLabel;
 static lv_timer_t *g_batteryPadTimer;
+static char g_musicTitle[PLAY_MUSIC_TITLE_LENGTH];
+static bool g_musicVisible;
 
 static void BatteryPadTimerFunc(lv_timer_t *timer);
 
@@ -38,6 +49,19 @@ void CreateStatusBar(void)
                     STATUS_BAR_HEIGHT);
     lv_obj_set_style_bg_opa(g_statusBar, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(g_statusBar, 0, 0);
+    lv_obj_remove_flag(g_statusBar, LV_OBJ_FLAG_SCROLLABLE);
+
+    g_musicPlayLabel = lv_label_create(g_statusBar);
+    lv_label_set_text(g_musicPlayLabel, LV_SYMBOL_PLAY);
+    lv_obj_align(g_musicPlayLabel, LV_ALIGN_LEFT_MID, 8, 0);
+    lv_obj_add_flag(g_musicPlayLabel, LV_OBJ_FLAG_HIDDEN);
+
+    g_musicTitleLabel = lv_label_create(g_statusBar);
+    lv_obj_set_width(g_musicTitleLabel, STATUS_BAR_MUSIC_TITLE_WIDTH);
+    lv_label_set_long_mode(g_musicTitleLabel, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_obj_align(g_musicTitleLabel, LV_ALIGN_LEFT_MID, 30, 0);
+    lv_obj_add_flag(g_musicTitleLabel, LV_OBJ_FLAG_HIDDEN);
+    lv_timer_create(MusicTimerFunc, STATUS_BAR_MUSIC_TIMER_PERIOD, NULL);
 
     g_batteryImage = lv_image_create(g_statusBar);
     lv_image_set_src(g_batteryImage, &img_battery);
@@ -112,6 +136,39 @@ void HandleStatusBarMsg(uint32_t code, void *data, uint32_t dataLen)
                              GetWifiSignalImageByRssi(wifiStatus.rssi));
         }
     }
+}
+
+static void MusicTimerFunc(lv_timer_t *timer)
+{
+    PlayMusicTrack_t track;
+    PlayMusicState_t state;
+    bool trackAvailable;
+    bool titleChanged;
+
+    (void)timer;
+    state = PlayMusicGetState();
+    trackAvailable = false;
+    if (state == PLAY_MUSIC_PLAYING) {
+        trackAvailable = PlayMusicGetCurrentTrack(&track);
+    }
+
+    if (!trackAvailable) {
+        if (g_musicVisible) {
+            lv_obj_add_flag(g_musicPlayLabel, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(g_musicTitleLabel, LV_OBJ_FLAG_HIDDEN);
+            g_musicVisible = false;
+        }
+        return;
+    }
+
+    titleChanged = strcmp(g_musicTitle, track.title) != 0;
+    if (!g_musicVisible || titleChanged) {
+        memcpy(g_musicTitle, track.title, sizeof(g_musicTitle));
+        lv_label_set_text(g_musicTitleLabel, g_musicTitle);
+    }
+    lv_obj_remove_flag(g_musicPlayLabel, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(g_musicTitleLabel, LV_OBJ_FLAG_HIDDEN);
+    g_musicVisible = true;
 }
 
 static void BatteryPadTimerFunc(lv_timer_t *timer)
