@@ -262,9 +262,6 @@ static void GalleryUpdateSlots(GalleryPageValues_t *values)
         scrollY = 0;
     }
     firstRow = (uint32_t)scrollY / GALLERY_ROW_STEP;
-    if (firstRow > 0) {
-        firstRow--;
-    }
     if (firstRow == values->firstRow) {
         return;
     }
