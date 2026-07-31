@@ -40,6 +40,10 @@ if "%build_simulator%"=="true" (
     SET BUILD_FOLDER=%SCRIPT_DIR%\build
 )
 
+if "%build_simulator%"=="true" (
+    taskkill /F /IM prism_h7.exe >nul 2>&1
+)
+
 if "%build_rebuild%"=="true" (
     rd /s /q %BUILD_FOLDER%
 )
