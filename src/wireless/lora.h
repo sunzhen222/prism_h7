@@ -6,6 +6,7 @@
 #include "stdbool.h"
 #include "llcc68/driver_llcc68.h"
 #include "stm32h7xx_hal.h"
+#include "drv_gpio.h"
 
 #define LLCC68_LORA_DEFAULT_STOP_TIMER_ON_PREAMBLE      LLCC68_BOOL_FALSE                   /**< disable stop timer on preamble */
 #define LLCC68_LORA_DEFAULT_REGULATOR_MODE              LLCC68_REGULATOR_MODE_DC_DC_LDO     /**< only ldo */
@@ -33,11 +34,11 @@
 #define LLCC68_LORA_DEFAULT_START_MODE                  LLCC68_START_MODE_WARM              /**< warm mode */
 #define LLCC68_LORA_DEFAULT_RTC_WAKE_UP                 LLCC68_BOOL_TRUE                    /**< enable rtc wake up */
 
-#define LORA_TX_LED_ON()            ((void)0)
-#define LORA_TX_LED_OFF()           ((void)0)
+#define LORA_TX_LED_ON()            TurnLed(true)
+#define LORA_TX_LED_OFF()           TurnLed(false)
 
-#define LORA_RX_LED_ON()            ((void)0)
-#define LORA_RX_LED_OFF()           ((void)0)
+#define LORA_RX_LED_ON()            TurnLed(true)
+#define LORA_RX_LED_OFF()           TurnLed(false)
 
 
 void LoraInit(void);
