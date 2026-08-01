@@ -28,6 +28,8 @@ static int16_t *g_dfsdmStreamBuffer;
 static uint32_t g_dfsdmStreamHalfSamples;
 
 static void DfsdmDrainSemaphore(void);
+static void DfsdmCleanInvalidateDmaBuffer(int16_t *samples, uint32_t sampleCount);
+static void DfsdmInvalidateDmaBuffer(int16_t *samples, uint32_t sampleCount);
 
 void DfsdmInit(void)
 {
@@ -138,7 +140,7 @@ bool DfsdmCapture(int16_t *samples, uint32_t sampleCount, uint32_t timeoutMs)
     g_dfsdmError = false;
     g_dfsdmStreamMode = false;
     g_dfsdmLastError = 0;
-    SCB_CleanInvalidateDCache_by_Addr((uint32_t *)samples, sampleCount * sizeof(int16_t));
+    DfsdmCleanInvalidateDmaBuffer(samples, sampleCount);
     halStatus = HAL_DFSDM_FilterRegularMsbStart_DMA(&g_dfsdmFilter0, samples, sampleCount);
     if (halStatus != HAL_OK) {
         g_dfsdmLastError = DFSDM_ERROR_START;
@@ -148,7 +150,7 @@ bool DfsdmCapture(int16_t *samples, uint32_t sampleCount, uint32_t timeoutMs)
 
     semaphoreStatus = osSemaphoreAcquire(g_dfsdmSemaphore, timeoutMs);
     halStatus = HAL_DFSDM_FilterRegularStop_DMA(&g_dfsdmFilter0);
-    SCB_InvalidateDCache_by_Addr((uint32_t *)samples, sampleCount * sizeof(int16_t));
+    DfsdmInvalidateDmaBuffer(samples, sampleCount);
 
     if (g_dfsdmError) {
         g_dfsdmLastError = DFSDM_ERROR_DMA;
@@ -185,7 +187,7 @@ bool DfsdmStartStream(int16_t *samples, uint32_t sampleCount)
     g_dfsdmLastError = 0;
     g_dfsdmStreamBuffer = samples;
     g_dfsdmStreamHalfSamples = sampleCount / 2;
-    SCB_CleanInvalidateDCache_by_Addr((uint32_t *)samples, sampleCount * sizeof(int16_t));
+    DfsdmCleanInvalidateDmaBuffer(samples, sampleCount);
     halStatus = HAL_DFSDM_FilterRegularMsbStart_DMA(&g_dfsdmFilter0, samples, sampleCount);
     if (halStatus != HAL_OK) {
         g_dfsdmStreamMode = false;
@@ -218,7 +220,7 @@ bool DfsdmWaitStream(uint32_t timeoutMs, uint32_t *sampleOffset, uint32_t *sampl
 
     *sampleOffset = g_dfsdmReadyHalf * g_dfsdmStreamHalfSamples;
     *sampleCount = g_dfsdmStreamHalfSamples;
-    SCB_InvalidateDCache_by_Addr((uint32_t *)&g_dfsdmStreamBuffer[*sampleOffset], *sampleCount * sizeof(int16_t));
+    DfsdmInvalidateDmaBuffer(&g_dfsdmStreamBuffer[*sampleOffset], *sampleCount);
     return true;
 }
 
@@ -298,6 +300,24 @@ static void DfsdmDrainSemaphore(void)
     while (semaphoreStatus == osOK) {
         semaphoreStatus = osSemaphoreAcquire(g_dfsdmSemaphore, 0);
     }
+}
+
+static void DfsdmCleanInvalidateDmaBuffer(int16_t *samples, uint32_t sampleCount)
+{
+    if ((SCB->CCR & SCB_CCR_DC_Msk) == 0) {
+        return;
+    }
+
+    SCB_CleanInvalidateDCache_by_Addr((uint32_t *)samples, sampleCount * sizeof(*samples));
+}
+
+static void DfsdmInvalidateDmaBuffer(int16_t *samples, uint32_t sampleCount)
+{
+    if ((SCB->CCR & SCB_CCR_DC_Msk) == 0) {
+        return;
+    }
+
+    SCB_InvalidateDCache_by_Addr((uint32_t *)samples, sampleCount * sizeof(*samples));
 }
 
 void HAL_DFSDM_FilterErrorCallback(DFSDM_Filter_HandleTypeDef *filter)
