@@ -1,7 +1,7 @@
 #include "startup_task.h"
 
 #include "cmsis_os2.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "startup.h"
 #include "user_assert.h"
 

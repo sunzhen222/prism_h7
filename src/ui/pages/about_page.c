@@ -7,7 +7,6 @@
 #include "confirm_win.h"
 #include "hardware_version.h"
 #include "loading_spinner.h"
-#include "main.h"
 #include "navigation_bar.h"
 #include "sha256.h"
 #include "software_version.h"
@@ -15,6 +14,13 @@
 #include "user_memory.h"
 #include "user_menu.h"
 #include "user_utils.h"
+
+#ifndef SIMULATOR
+#include "stm32h7xx_hal.h"
+#else
+#include "simulator_hal.h"
+#endif
+
 
 #define INTERNAL_FLASH_START    0x08000000
 #define FIRMWARE_FLASH_START    0x08020000

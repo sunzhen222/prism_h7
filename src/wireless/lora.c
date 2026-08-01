@@ -3,7 +3,7 @@
 #include "llcc68/driver_llcc68_interface.h"
 #include "user_utils.h"
 #include "user_assert.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "background_task.h"
 #include "user_msg.h"
 #include "drv_gpio.h"

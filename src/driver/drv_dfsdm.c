@@ -1,7 +1,7 @@
 #include "drv_dfsdm.h"
 
 #include "cmsis_os2.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "user_assert.h"
 
 #define DFSDM_TARGET_CLOCK_FREQ 2400000

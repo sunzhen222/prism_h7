@@ -7,7 +7,7 @@
 #include "lv_port_indev.h"
 #include "lv_theme_pocket.h"
 #include "loading_spinner.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "page.h"
 #include "pages_declare.h"
 #include "status_bar.h"

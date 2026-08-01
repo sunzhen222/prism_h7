@@ -3,7 +3,7 @@
 #include <stdio.h>
 
 #include "drv_adc.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "test_cmd.h"
 #include "ui_msg.h"
 #include "user_utils.h"

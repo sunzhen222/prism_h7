@@ -1,5 +1,5 @@
-#ifndef SIMULATOR_MAIN_H
-#define SIMULATOR_MAIN_H
+#ifndef SIMULATOR_HAL_H
+#define SIMULATOR_HAL_H
 
 #include <stdint.h>
 

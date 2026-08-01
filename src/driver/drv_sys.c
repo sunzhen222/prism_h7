@@ -4,7 +4,7 @@
 #include "drv_adc.h"
 #include "drv_psram.h"
 #include "hardware_version.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "software_version.h"
 #include "user_assert.h"
 

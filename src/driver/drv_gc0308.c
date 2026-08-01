@@ -4,7 +4,7 @@
 #include <stdio.h>
 
 #include "drv_i2c.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 
 #define GC0308_I2C_ADDRESS                  (0x21 << 1)
 #define GC0308_I2C_TIMEOUT_MS               100

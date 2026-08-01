@@ -3,7 +3,7 @@
 #include "battery.h"
 #include "drv_touch.h"
 #include "drv_button.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "user_msg.h"
 
 void GpioInit(void)
@@ -70,5 +70,14 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
         ButtonIntHandler();
     } else if (GPIO_Pin == GPIO_PIN_8) {
         PubValueMsg(BACKGROUND_MSG_REFRESH_BATTERY, 0);
+    }
+}
+
+void TurnLed(bool on)
+{
+    if (on) {
+        HAL_GPIO_WritePin(GPIOF, GPIO_PIN_6, GPIO_PIN_SET);
+    } else {
+        HAL_GPIO_WritePin(GPIOF, GPIO_PIN_6, GPIO_PIN_RESET);
     }
 }

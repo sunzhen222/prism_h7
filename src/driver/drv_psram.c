@@ -4,7 +4,7 @@
 #include <stdio.h>
 
 #include "drv_qspi.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "test_cmd.h"
 #include "user_assert.h"
 #include "user_memory.h"

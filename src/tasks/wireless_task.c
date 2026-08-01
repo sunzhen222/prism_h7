@@ -2,7 +2,7 @@
 #include "llcc68/driver_llcc68.h"
 #include "llcc68/driver_llcc68_interface.h"
 #include "cmsis_os2.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "user_utils.h"
 #include "user_msg.h"
 #include "user_memory.h"

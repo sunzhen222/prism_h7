@@ -10,7 +10,6 @@
 #include "hardware_version.h"
 #include "lora.h"
 #include "lvgl.h"
-#include "main.h"
 #include "mqtt.h"
 #include "software_version.h"
 #include "test_cmd.h"
@@ -19,6 +18,13 @@
 #include "user_msg.h"
 #include "wifi_connect.h"
 #include "wifi_search.h"
+
+#ifndef SIMULATOR
+#include "stm32h7xx_hal.h"
+#else
+#include "simulator_hal.h"
+#endif
+
 
 #ifndef SIMULATOR_FLASH_FILE
 #define SIMULATOR_FLASH_FILE "simulator_flash.bin"

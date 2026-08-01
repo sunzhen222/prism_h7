@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "user_assert.h"
 
 static RNG_HandleTypeDef g_rng;

@@ -3,7 +3,7 @@
 #include <stdio.h>
 
 #include "cmsis_os2.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "user_assert.h"
 
 #define DCMI_INPUT_WIDTH_PIXELS 640U

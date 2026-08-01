@@ -2,7 +2,7 @@
 
 #include "cmd_task.h"
 #include "at_command.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "user_assert.h"
 #include "user_utils.h"
 

@@ -5,7 +5,7 @@
 #include "stdint.h"
 #include "stdbool.h"
 #include "llcc68/driver_llcc68.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 
 #define LLCC68_LORA_DEFAULT_STOP_TIMER_ON_PREAMBLE      LLCC68_BOOL_FALSE                   /**< disable stop timer on preamble */
 #define LLCC68_LORA_DEFAULT_REGULATOR_MODE              LLCC68_REGULATOR_MODE_DC_DC_LDO     /**< only ldo */

@@ -3,7 +3,7 @@
 #include <stdio.h>
 
 #include "cmsis_os2.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "user_assert.h"
 
 #define SD_TRANSFER_TIMEOUT_MS 5000U

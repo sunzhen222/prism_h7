@@ -8,7 +8,7 @@
 #include "drv_flash.h"
 #include "drv_i2s.h"
 #include "ff.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "minimp3.h"
 #include "play_music.h"
 #include "record_audio.h"

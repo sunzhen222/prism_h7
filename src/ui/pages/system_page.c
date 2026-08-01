@@ -5,12 +5,17 @@
 #include "confirm_win.h"
 #include "drv_flash.h"
 #include "flash_map.h"
-#include "main.h"
 #include "pages_declare.h"
 #include "user_assert.h"
 #include "user_memory.h"
 #include "user_menu.h"
 #include "user_utils.h"
+
+#ifndef SIMULATOR
+#include "stm32h7xx_hal.h"
+#else
+#include "simulator_hal.h"
+#endif
 
 typedef struct {
     lv_obj_t *menu;

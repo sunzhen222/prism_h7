@@ -3,7 +3,7 @@
 #include <stdio.h>
 
 #include "cmsis_os2.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "test_cmd.h"
 #include "user_assert.h"
 #include "user_memory.h"

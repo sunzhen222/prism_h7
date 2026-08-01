@@ -5,7 +5,7 @@
 
 #include "cmsis_os2.h"
 #include "drv_i2c.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 
 /* HAL I2C APIs use the left-shifted 7-bit device address. */
 #define CST726_I2C_ADDRESS (0x1AU << 1)

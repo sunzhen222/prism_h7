@@ -1,4 +1,4 @@
-#include "main.h"
+#include "stm32h7xx_hal.h"
 
 #include "cmsis_os2.h"
 #include "drv_sys.h"

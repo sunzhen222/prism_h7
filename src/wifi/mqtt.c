@@ -1,7 +1,7 @@
 #include "mqtt.h"
 #include "at_command.h"
 #include "user_assert.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "stdio.h"
 #include "string.h"
 #include "cmsis_os2.h"

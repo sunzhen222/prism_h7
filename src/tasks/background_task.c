@@ -10,7 +10,7 @@
 #include "drv_power_switch.h"
 #include "lock_screen.h"
 #include "lora.h"
-#include "main.h"
+#include "stm32h7xx_hal.h"
 #include "mqtt_chat.h"
 #include "qr_scanner.h"
 #include "sd_card.h"
@@ -103,7 +103,6 @@ static void BackgroundTask(void *argument)
 
         switch (message.id) {
         case BACKGROUND_MSG_SECOND:
-            HAL_GPIO_TogglePin(GPIOF, GPIO_PIN_6);
             ProcessSdCard();
             RefreshWifiStatus();
             ProcessWifiInput();
