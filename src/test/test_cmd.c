@@ -12,6 +12,7 @@
 #include "task.h"
 #include "user_memory.h"
 #include "user_utils.h"
+#include "mqtt.h"
 
 #define CMD_MAX_ARGC             16U
 #define CMD_ARGUMENT_BUFFER_SIZE 256U
@@ -37,6 +38,7 @@ static void GetTickFunc(int argc, char *argv[]);
 static void HardFaultFunc(int argc, char *argv[]);
 static void RebootFunc(int argc, char *argv[]);
 static void ReadFunc(int argc, char *argv[]);
+static void GetMqttAuthFunc(int argc, char *argv[]);
 
 static const TestCmdItem_t g_testCmdTable[] = {
     {"help",                HelpFunc                    },
@@ -48,6 +50,7 @@ static const TestCmdItem_t g_testCmdTable[] = {
     {"hardfault",           HardFaultFunc               },
     {"reboot",              RebootFunc                  },
     {"read:",               ReadFunc                    },
+    {"get_mqtt_auth",       GetMqttAuthFunc         },
 };
 
 static TestCmdNode_t g_testCmdListHead;
@@ -302,4 +305,15 @@ static void ReadFunc(int argc, char *argv[])
     }
 
     PrintArray("read", (const void *)(uintptr_t)address, (uint16_t)length);
+}
+
+static void GetMqttAuthFunc(int argc, char *argv[])
+{
+    char auth[96];
+
+    UNUSED(argc);
+    UNUSED(argv);
+
+    BuildMqttAuthString(auth, sizeof(auth));
+    printf("%s\n", auth);
 }
