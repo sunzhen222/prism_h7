@@ -6,6 +6,8 @@
 #include "stdlib.h"
 #include "stdio.h"
 
+#define WIFI_QUERY_FIRST_RESPONSE_TIMEOUT_MS 1000
+#define WIFI_QUERY_IDLE_TIMEOUT_MS           100
 
 static WifiSecurityType ParseSecurityType(const char *securityStr)
 {
@@ -171,8 +173,16 @@ bool GetWifiConnectInfo(WifiConnectInfo_t *info)
     uint8_t status = 0;
     WifiSecurityType security = WIFI_SECURITY_UNKNOWN;
     char received[AT_COMMAND_MAX_LENGTH];
+    uint32_t responseTimeout = WIFI_QUERY_FIRST_RESPONSE_TIMEOUT_MS;
+    bool receivedReady;
 
-    while (GetReceivedAtCommand(received, 5000)) {
+    for (;;) {
+        receivedReady = GetReceivedAtCommand(received, responseTimeout);
+        if (!receivedReady) {
+            break;
+        }
+        responseTimeout = WIFI_QUERY_IDLE_TIMEOUT_MS;
+
         char trimmed[AT_COMMAND_MAX_LENGTH];
         strncpy(trimmed, received, sizeof(trimmed) - 1);
         trimmed[sizeof(trimmed) - 1] = '\0';
@@ -252,12 +262,20 @@ bool GetWifiRssi(int8_t *rssi)
     bool gotTerminalResponse = false;
     int8_t parsedRssi = 0;
     char received[AT_COMMAND_MAX_LENGTH];
+    uint32_t responseTimeout = WIFI_QUERY_FIRST_RESPONSE_TIMEOUT_MS;
+    bool receivedReady;
 
     AtCommandLock();
     ClearReceivedAtCommand();
     SendAtCommand("AT+WRSSI");
 
-    while (GetReceivedAtCommand(received, 5000)) {
+    for (;;) {
+        receivedReady = GetReceivedAtCommand(received, responseTimeout);
+        if (!receivedReady) {
+            break;
+        }
+        responseTimeout = WIFI_QUERY_IDLE_TIMEOUT_MS;
+
         char trimmed[AT_COMMAND_MAX_LENGTH];
         strncpy(trimmed, received, sizeof(trimmed) - 1);
         trimmed[sizeof(trimmed) - 1] = '\0';

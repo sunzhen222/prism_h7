@@ -31,6 +31,7 @@ typedef struct {
 static void BackgroundTask(void *argument);
 static void SecondTickTimerFunc(void *argument);
 static void AsyncTimerFunc(void *argument);
+static void PollWifiStatus(void);
 static void RefreshWifiStatus(void);
 static void ProcessWifiInput(void);
 static void ProcessSdCard(void);
@@ -96,16 +97,14 @@ static void BackgroundTask(void *argument)
     LockScreenInit();
 
     for (;;) {
-        if (osMessageQueueGet(g_backgroundQueue, &message, NULL,
-                              osWaitForever) != osOK) {
+        if (osMessageQueueGet(g_backgroundQueue, &message, NULL, osWaitForever) != osOK) {
             continue;
         }
 
         switch (message.id) {
         case BACKGROUND_MSG_SECOND:
             ProcessSdCard();
-            RefreshWifiStatus();
-            ProcessWifiInput();
+            PollWifiStatus();
             break;
 
         case BACKGROUND_MSG_REFRESH_BATTERY:
@@ -129,7 +128,7 @@ static void BackgroundTask(void *argument)
         }
 
         case BACKGROUND_MSG_AT_COMMAND:
-            ProcessAtCommand();
+            ProcessWifiInput();
             break;
 
         case BACKGROUND_MSG_LOCK_SCREEN:
@@ -173,20 +172,30 @@ static void AsyncTimerFunc(void *argument)
     SRAM_FREE(async);
 }
 
-static void RefreshWifiStatus(void)
+static void PollWifiStatus(void)
 {
     static uint32_t refreshTick;
-    UiMsgWifiStatus_t wifiStatus = {0};
-    WifiConnectInfo_t info = {0};
 
     refreshTick++;
-    if ((refreshTick % 10) != 0) {
+    if ((refreshTick != 1) && ((refreshTick % 10) != 0)) {
         return;
     }
 
-    if (GetWifiConnectInfo(&info) && info.connected) {
+    RefreshWifiStatus();
+}
+
+static void RefreshWifiStatus(void)
+{
+    UiMsgWifiStatus_t wifiStatus = {0};
+    WifiConnectInfo_t info = {0};
+    bool connected;
+    bool rssiReady;
+
+    connected = GetWifiConnectInfo(&info);
+    if (connected && info.connected) {
         wifiStatus.connected = true;
-        if (!GetWifiRssi(&wifiStatus.rssi)) {
+        rssiReady = GetWifiRssi(&wifiStatus.rssi);
+        if (!rssiReady) {
             wifiStatus.rssi = -127;
         }
     } else {
@@ -199,14 +208,36 @@ static void RefreshWifiStatus(void)
 static void ProcessWifiInput(void)
 {
     char received[AT_COMMAND_MAX_LENGTH];
+    bool hasData;
+    bool receivedReady;
+    bool wifiEvent = false;
+    bool currentWifiEvent;
 
     AtCommandLock();
-    while (HasReceivedAtCommandData() &&
-            GetReceivedAtCommand(received, 100)) {
+    AtCommandMessageHandled();
+    for (;;) {
+        hasData = HasReceivedAtCommandData();
+        if (!hasData) {
+            break;
+        }
+
+        receivedReady = GetReceivedAtCommand(received, 100);
+        if (!receivedReady) {
+            break;
+        }
+
         printf("wifi received:%s", received);
-        (void)ProcessMqttChatAtCommand(received);
+        ProcessMqttChatAtCommand(received);
+        currentWifiEvent = (strncmp(received, "+EVENT:WIFI", 11) == 0);
+        if (currentWifiEvent) {
+            wifiEvent = true;
+        }
     }
     AtCommandUnlock();
+
+    if (wifiEvent) {
+        RefreshWifiStatus();
+    }
 }
 
 static void ProcessSdCard(void)

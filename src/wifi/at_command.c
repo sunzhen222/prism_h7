@@ -5,24 +5,50 @@
 #include "user_assert.h"
 #include "ring_buffer.h"
 #include "drv_uart.h"
+#include "user_msg.h"
 
 #define AT_COMMAND_RING_SIZE     (AT_COMMAND_MAX_LENGTH * 4)
 
 static uint8_t g_atCommandRingRawBuffer[AT_COMMAND_RING_SIZE];
 static RingBuffer_t g_atCommandRingBuffer;
 static osMutexId_t g_atCommandMutex;
+static volatile bool g_atCommandMessagePending;
 
 void AtCommandInit(void)
 {
     RingBufferInit(&g_atCommandRingBuffer, g_atCommandRingRawBuffer, sizeof(g_atCommandRingRawBuffer));
+    g_atCommandMessagePending = false;
     g_atCommandMutex = osMutexNew(NULL);
     ASSERT(g_atCommandMutex != NULL);
 }
 
 void AtCommandByteReceived(uint8_t byte)
 {
+    bool notify = false;
+    uint32_t publishResult;
+
     __disable_irq();
     RingBufferWrite(&g_atCommandRingBuffer, &byte, 1);
+    if ((byte == '\n') && !g_atCommandMessagePending) {
+        g_atCommandMessagePending = true;
+        notify = true;
+    }
+    __enable_irq();
+
+    if (!notify) {
+        return;
+    }
+
+    publishResult = PubValueMsg(BACKGROUND_MSG_AT_COMMAND, 0);
+    if (publishResult != MSG_SUCCESS) {
+        g_atCommandMessagePending = false;
+    }
+}
+
+void AtCommandMessageHandled(void)
+{
+    __disable_irq();
+    g_atCommandMessagePending = false;
     __enable_irq();
 }
 

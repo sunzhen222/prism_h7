@@ -9,6 +9,7 @@
 
 void AtCommandInit(void);
 void AtCommandByteReceived(uint8_t byte);
+void AtCommandMessageHandled(void);
 void AtCommandLock(void);
 void AtCommandUnlock(void);
 void ClearReceivedAtCommand(void);
