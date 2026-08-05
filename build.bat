@@ -9,6 +9,7 @@ SET build_copy=false
 SET build_flash=false
 SET build_font_test=false
 SET build_full=false
+SET build_demo=false
 SET target_min_bytes=7680000
 SET target_max_bytes=8192000
 
@@ -32,6 +33,14 @@ for %%i in (%*) do (
     if /I "%%i"=="full" (
         set build_full=true
     )
+    if /I "%%i"=="demo" (
+        set build_demo=true
+    )
+)
+
+SET DEMO_ARGS=-DPRISM_LV_DEMO=OFF
+if "%build_demo%"=="true" (
+    SET DEMO_ARGS=-DPRISM_LV_DEMO=ON
 )
 
 if "%build_simulator%"=="true" (
@@ -70,7 +79,7 @@ del /q sounds.bin >nul 2>&1
 del /q prism_h7.exe >nul 2>&1
 
 if "%build_simulator%"=="true" (
-    cmake .. -G "Ninja" -DCMAKE_BUILD_TYPE=simulator
+    cmake .. -G "Ninja" -DCMAKE_BUILD_TYPE=simulator %DEMO_ARGS%
     if errorlevel 1 (
         popd
         endlocal
@@ -107,7 +116,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-cmake .. -G "Ninja"
+cmake .. -G "Ninja" %DEMO_ARGS%
 if errorlevel 1 (
     popd
     endlocal

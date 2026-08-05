@@ -29,15 +29,18 @@ description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中�
 | 清除、编译并烧录 | `.\build.bat rebuild flash` |
 | 编译并启动模拟器 | `.\build.bat simulator` |
 | 启动中文字体音乐页验证 | `.\build.bat simulator fonttest` |
+| 编译 LVGL widgets demo 版固件 | `.\build.bat demo` |
+| 编译并启动 widgets demo 模拟器 | `.\build.bat simulator demo` |
 | 仅格式化源码 | `.\astyle.bat` |
 
-`build.bat` 会组合识别 `rebuild`、`full`、`copy`、`flash`、`simulator` 和 `fonttest` 参数。固件使用工程根目录的 `build/` 作为输出目录，模拟器使用 `simulator_build/`。
+`build.bat` 会组合识别 `rebuild`、`full`、`copy`、`flash`、`simulator`、`fonttest` 和 `demo` 参数。固件使用工程根目录的 `build/` 作为输出目录，模拟器使用 `simulator_build/`。
 
 - 不带 `full` 时，`update.bin` 只包含写入片内 Flash `0x08020000` 的固件段，不更新片外 NOR 资源。
 - 带 `full` 时，依次生成固件、字体、图片和声音 OTA 段，并严格按 `firmware.ota + font.ota + images.ota + sounds.ota` 合成为 `update.bin`。
 - `copy` 按容量 `768000` 到 `819200` 字节扫描可移动盘或本地盘，并复制为目标盘根目录的 `update.bin`。
 - `flash` 调用 `JLink -CommanderScript "../program.jlink"`，只烧录包含片内固件的 `build/prism_h7.hex`，不会写入字体、图片或声音所在的片外 NOR 分区。片外资源必须使用 `full` 生成的 OTA 包安装。
 - `simulator` 使用 SDL2 构建并启动 PC 模拟器；`fonttest` 与其组合时直接进入带中文歌曲信息的音乐页。
+- `demo` 通过 `-DPRISM_LV_DEMO=ON` 启用 LVGL widgets demo UI（改用 LVGL 默认主题，跳过状态栏/页面框架）；不带 `demo` 时保持原有正常 UI。该开关由 `CMakeLists.txt` / `simulator.cmake` 的 `PRISM_LV_DEMO` 选项和 `lv_conf.h` 的 `LV_USE_DEMO_WIDGETS` 共同驱动，可与 `simulator`、`full`、`flash` 等参数组合。
 - `tools/ota_file_maker/key.json` 是 OTA 打包输入，不要随意改动或泄露其内容。
 
 构建依赖包括 CMake、Ninja、Arm GNU Toolchain、Python、Node.js 和 `npx`；其中 Python 与 `npx` 用于生成独立字体包。烧录还要求 `JLink` 可从 `PATH` 调用。

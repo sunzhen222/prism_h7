@@ -6,6 +6,9 @@
 #include "lv_port_disp.h"
 #include "lv_port_indev.h"
 #include "lv_theme_pocket.h"
+#ifdef PRISM_LV_DEMO
+#include "widgets/lv_demo_widgets.h"
+#endif
 #include "loading_spinner.h"
 #include "stm32h7xx_hal.h"
 #include "page.h"
@@ -17,6 +20,14 @@
 #include "user_memory.h"
 #include "user_msg.h"
 #include "camera.h"
+
+/* Widget demo is enabled at build time via: .\build.bat demo (defines PRISM_LV_DEMO).
+ * Without it the normal pages (home page + status bar) are used. */
+#ifdef PRISM_LV_DEMO
+#define UI_WIDGET_DEMO 1
+#else
+#define UI_WIDGET_DEMO 0
+#endif
 
 static void UiTask(void *argument);
 static bool HandleLoadingSpinnerMsg(uint32_t code, void *data, uint32_t dataLen);
@@ -40,7 +51,9 @@ static void UiTask(void *argument)
 {
     Message_t message;
     lv_display_t *display;
+#if !UI_WIDGET_DEMO
     lv_theme_t *theme;
+#endif
     uint32_t startTick = 0;
     bool loadingSpinnerMsg;
 
@@ -52,11 +65,20 @@ static void UiTask(void *argument)
     LvPortDispInit();
     LvPortIndevInit();
     display = lv_display_get_default();
+#if UI_WIDGET_DEMO
+    /* TEMPORARY: widgets demo uses LVGL's built-in default theme
+     * (stock look, matching the reference SDL demo). */
+#else
     theme = lv_theme_pocket_init(display);
     lv_display_set_theme(display, theme);
+#endif
 
+#if UI_WIDGET_DEMO
+    lv_demo_widgets();
+#else
     CreateStatusBar();
     EnterNewPage(&g_homePage);
+#endif
     SetLcdBackLight(0);
 
     while (1) {
@@ -64,14 +86,20 @@ static void UiTask(void *argument)
             switch (message.id) {
             case UI_MSG_USER_EVENT:
                 loadingSpinnerMsg = HandleLoadingSpinnerMsg(message.value, message.buffer, message.length);
+#if UI_WIDGET_DEMO
+                (void)loadingSpinnerMsg;
+#else
                 if (!loadingSpinnerMsg) {
                     HandleCurrentPageMsg(message.value, message.buffer, message.length);
                     HandleStatusBarMsg(message.value, message.buffer, message.length);
                 }
+#endif
                 break;
 
             case UI_MSG_HOME:
+#if !UI_WIDGET_DEMO
                 BackToRootPage();
+#endif
                 break;
 
             case UI_MSG_REFRESH:
@@ -80,8 +108,10 @@ static void UiTask(void *argument)
                 break;
 
             case UI_MSG_RELOAD_THEME:
+#if !UI_WIDGET_DEMO
                 theme = lv_theme_pocket_init(display);
                 lv_display_set_theme(display, theme);
+#endif
                 break;
 
             case UI_MSG_CAMERA_START:

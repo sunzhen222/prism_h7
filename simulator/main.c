@@ -19,6 +19,17 @@
 #include "status_bar.h"
 #include "ui_font.h"
 #include "ui_image.h"
+#ifdef PRISM_LV_DEMO
+#include "widgets/lv_demo_widgets.h"
+#endif
+
+/* Widget demo is enabled at build time via: .\build.bat demo (defines PRISM_LV_DEMO).
+ * Without it the normal pages (home page + status bar) are used. */
+#ifdef PRISM_LV_DEMO
+#define UI_WIDGET_DEMO 1
+#else
+#define UI_WIDGET_DEMO 0
+#endif
 
 static SDL_Thread *g_tickThread;
 
@@ -71,8 +82,10 @@ static int TickThread(void *data)
 int main(int argc, char *argv[])
 {
     SDL_Event event;
+#if !UI_WIDGET_DEMO
     lv_display_t *display;
     lv_theme_t *theme;
+#endif
     bool running = true;
     bool fontValid;
     bool musicFontTest;
@@ -92,9 +105,13 @@ int main(int argc, char *argv[])
     lv_port_disp_init();
     lv_port_indev_init();
 
+#if UI_WIDGET_DEMO
+    /* TEMPORARY: widgets demo uses LVGL's built-in default theme. */
+#else
     display = lv_display_get_default();
     theme = lv_theme_pocket_init(display);
     lv_display_set_theme(display, theme);
+#endif
 
     FlashInit();
     UiImageInit();
@@ -110,12 +127,17 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+#if UI_WIDGET_DEMO
+    lv_demo_widgets();
+    (void)musicFontTest;
+#else
     CreateStatusBar();
     if (musicFontTest) {
         EnterNewPage(&g_musicPage);
     } else {
         EnterNewPage(&g_homePage);
     }
+#endif
 
     while (running) {
         int eventAvailable;
@@ -138,12 +160,14 @@ int main(int argc, char *argv[])
                 SetTouchPressed(false);
                 break;
             case SDL_USEREVENT:
+#if !UI_WIDGET_DEMO
                 HandleCurrentPageMsg((uint32_t)event.user.code,
                                      event.user.data1,
                                      (uint32_t)(uintptr_t)event.user.data2);
                 HandleStatusBarMsg((uint32_t)event.user.code,
                                    event.user.data1,
                                    (uint32_t)(uintptr_t)event.user.data2);
+#endif
                 free(event.user.data1);
                 break;
             default:

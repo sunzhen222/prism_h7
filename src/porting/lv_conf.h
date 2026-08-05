@@ -1126,7 +1126,7 @@
 
 /** 1: Show CPU usage and FPS count.
  *  - Requires `LV_USE_SYSMON = 1` */
-#define LV_USE_PERF_MONITOR 0
+#define LV_USE_PERF_MONITOR 1
 #if LV_USE_PERF_MONITOR
 #define LV_USE_PERF_MONITOR_POS LV_ALIGN_BOTTOM_RIGHT
 
@@ -1476,7 +1476,12 @@
 
 #if LV_BUILD_DEMOS
 /** Show some widgets. This might be required to increase `LV_MEM_SIZE`. */
+/* Enabled at build time via: .\build.bat demo (defines PRISM_LV_DEMO). */
+#ifdef PRISM_LV_DEMO
+#define LV_USE_DEMO_WIDGETS 1
+#else
 #define LV_USE_DEMO_WIDGETS 0
+#endif
 
 /** Demonstrate usage of encoder and keyboard. */
 #define LV_USE_DEMO_KEYPAD_AND_ENCODER 0
