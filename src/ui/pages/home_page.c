@@ -6,6 +6,7 @@
 #include "device_settings.h"
 #include "images_declare.h"
 #include "pages_declare.h"
+#include "tile_dots.h"
 #include "ui_font.h"
 #include "ui_image.h"
 #include "user_memory.h"
@@ -21,10 +22,17 @@ typedef enum {
     HOME_APP_RECORDER,
     HOME_APP_SCANNER,
     HOME_APP_SOUND_METER,
+    HOME_APP_EXT_DISPLAY,
     HOME_APP_COUNT,
 } HomeApp_t;
 
+#define HOME_APPS_PER_TILE      9
+#define HOME_TILE_COUNT         ((HOME_APP_COUNT + HOME_APPS_PER_TILE - 1) / HOME_APPS_PER_TILE)
+
 typedef struct {
+    lv_obj_t *tileView;
+    lv_obj_t *tiles[HOME_TILE_COUNT];
+    lv_obj_t *tileDots;
     lv_obj_t *buttons[HOME_APP_COUNT];
 } HomePageValues_t;
 
@@ -32,7 +40,10 @@ static void HomePageInit(void);
 static void HomePageDeinit(void);
 static void HomePageMsgHandler(uint32_t code, void *data, uint32_t dataLen);
 static void HomePageButtonEventHandler(lv_event_t *event);
-static void CreateHomeTitle(DeviceTheme_t theme);
+static void HomePageTileEventHandler(lv_event_t *event);
+static void CreateHomeBackground(DeviceTheme_t theme);
+static void CreateHomeTiles(HomePageValues_t *values);
+static void CreateHomeTitle(lv_obj_t *parent, DeviceTheme_t theme);
 static void CreateHomeApps(HomePageValues_t *values, DeviceTheme_t theme);
 static void RunHomeApp(HomeApp_t app);
 
@@ -46,6 +57,7 @@ static const char *g_homeAppLabels[HOME_APP_COUNT] = {
     "Recorder",
     "Scanner",
     "Sound Meter",
+    "Ext Display",
 };
 
 static const lv_image_dsc_t *g_homeAppImages[DEVICE_THEME_COUNT][HOME_APP_COUNT] = {
@@ -59,6 +71,7 @@ static const lv_image_dsc_t *g_homeAppImages[DEVICE_THEME_COUNT][HOME_APP_COUNT]
         &img_home_aurora_recorder,
         &img_home_aurora_scanner,
         &img_home_aurora_sound_meter,
+        &img_home_aurora_ext_display,
     },
     {
         &img_home_pearl_lora_chat,
@@ -70,6 +83,7 @@ static const lv_image_dsc_t *g_homeAppImages[DEVICE_THEME_COUNT][HOME_APP_COUNT]
         &img_home_pearl_recorder,
         &img_home_pearl_scanner,
         &img_home_pearl_sound_meter,
+        &img_home_pearl_ext_display,
     },
 };
 
@@ -89,7 +103,6 @@ static void HomePageInit(void)
 {
     HomePageValues_t *values = SRAM_MALLOC(sizeof(HomePageValues_t));
     DeviceTheme_t theme = DeviceSettingsGetTheme();
-    lv_obj_t *wallpaper;
     lv_obj_t *errorLabel;
     bool imageReady;
 
@@ -104,12 +117,8 @@ static void HomePageInit(void)
 
     imageReady = UiImageIsReady();
     if (imageReady) {
-        wallpaper = lv_image_create(GetPageBackground());
-        lv_image_set_src(wallpaper, g_homeWallpapers[theme]);
-        lv_obj_set_size(wallpaper, lv_display_get_horizontal_resolution(NULL), lv_display_get_vertical_resolution(NULL));
-        lv_obj_align(wallpaper, LV_ALIGN_CENTER, 0, 0);
-
-        CreateHomeTitle(theme);
+        CreateHomeBackground(theme);
+        CreateHomeTiles(values);
         CreateHomeApps(values, theme);
     } else {
         errorLabel = lv_label_create(GetPageBackground());
@@ -124,6 +133,9 @@ static void HomePageDeinit(void)
 {
     HomePageValues_t *values = lv_obj_get_user_data(GetPageBackground());
 
+    if (values->tileDots != NULL) {
+        DestroyTileDots(values->tileDots);
+    }
     SRAM_FREE(values);
 }
 
@@ -155,9 +167,71 @@ static void HomePageButtonEventHandler(lv_event_t *event)
     }
 }
 
-static void CreateHomeTitle(DeviceTheme_t theme)
+static void HomePageTileEventHandler(lv_event_t *event)
 {
-    lv_obj_t *title = lv_image_create(GetPageBackground());
+    HomePageValues_t *values = lv_event_get_user_data(event);
+    lv_obj_t *activeTile;
+
+    activeTile = lv_tileview_get_tile_active(values->tileView);
+    for (uint32_t tileIndex = 0; tileIndex < HOME_TILE_COUNT; tileIndex++) {
+        if (activeTile == values->tiles[tileIndex]) {
+            SetTileDots(values->tileDots, tileIndex);
+            break;
+        }
+    }
+}
+
+static void CreateHomeBackground(DeviceTheme_t theme)
+{
+    lv_obj_t *wallpaper;
+
+    wallpaper = lv_image_create(GetPageBackground());
+    lv_image_set_src(wallpaper, g_homeWallpapers[theme]);
+    lv_obj_set_size(wallpaper, lv_pct(100), lv_pct(100));
+    lv_obj_align(wallpaper, LV_ALIGN_CENTER, 0, 0);
+    CreateHomeTitle(GetPageBackground(), theme);
+}
+
+static void CreateHomeTiles(HomePageValues_t *values)
+{
+    lv_dir_t direction;
+
+    values->tileView = lv_tileview_create(GetPageBackground());
+    lv_obj_set_size(values->tileView, lv_pct(100), lv_pct(100));
+    lv_obj_align(values->tileView, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_set_style_bg_opa(values->tileView, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(values->tileView, 0, 0);
+    lv_obj_set_style_pad_all(values->tileView, 0, 0);
+    lv_obj_set_scrollbar_mode(values->tileView, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_add_event_cb(values->tileView, HomePageTileEventHandler, LV_EVENT_VALUE_CHANGED, values);
+
+    for (uint32_t tileIndex = 0; tileIndex < HOME_TILE_COUNT; tileIndex++) {
+        if (tileIndex == 0) {
+            direction = LV_DIR_RIGHT;
+        } else if (tileIndex == HOME_TILE_COUNT - 1) {
+            direction = LV_DIR_LEFT;
+        } else {
+            direction = LV_DIR_HOR;
+        }
+
+        values->tiles[tileIndex] = lv_tileview_add_tile(values->tileView, tileIndex, 0, direction);
+        lv_obj_set_style_bg_opa(values->tiles[tileIndex], LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(values->tiles[tileIndex], 0, 0);
+        lv_obj_set_style_pad_all(values->tiles[tileIndex], 0, 0);
+        lv_obj_set_scrollbar_mode(values->tiles[tileIndex], LV_SCROLLBAR_MODE_OFF);
+        lv_obj_remove_flag(values->tiles[tileIndex], LV_OBJ_FLAG_SCROLLABLE);
+    }
+
+    values->tileDots = CreateTileDots(GetPageBackground(), HOME_TILE_COUNT);
+    lv_obj_set_style_bg_opa(values->tileDots, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(values->tileDots, 0, 0);
+    lv_obj_set_style_pad_all(values->tileDots, 0, 0);
+    lv_obj_align(values->tileDots, LV_ALIGN_BOTTOM_MID, 0, -10);
+}
+
+static void CreateHomeTitle(lv_obj_t *parent, DeviceTheme_t theme)
+{
+    lv_obj_t *title = lv_image_create(parent);
     switch (theme) {
     case DEVICE_THEME_AURORA_GLASS:
         lv_image_set_src(title, &img_prism_h7_logo_dark_trans);
@@ -176,20 +250,24 @@ static void CreateHomeApps(HomePageValues_t *values, DeviceTheme_t theme)
     static const int32_t columnPositions[] = {24, 124, 224};
     static const int32_t rowPositions[] = {124, 234, 344};
     lv_obj_t *label;
+    uint32_t positionIndex;
     uint32_t row;
     uint32_t column;
+    uint32_t tileIndex;
 
     for (HomeApp_t app = HOME_APP_LORA_CHAT; app < HOME_APP_COUNT; app++) {
-        row = app / 3;
-        column = app % 3;
-        values->buttons[app] = lv_image_create(GetPageBackground());
+        tileIndex = app / HOME_APPS_PER_TILE;
+        positionIndex = app % HOME_APPS_PER_TILE;
+        row = positionIndex / 3;
+        column = positionIndex % 3;
+        values->buttons[app] = lv_image_create(values->tiles[tileIndex]);
         lv_image_set_src(values->buttons[app], g_homeAppImages[theme][app]);
         lv_obj_align(values->buttons[app], LV_ALIGN_TOP_LEFT, columnPositions[column], rowPositions[row]);
         lv_obj_add_flag(values->buttons[app], LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_opa(values->buttons[app], LV_OPA_50, LV_STATE_PRESSED);
         lv_obj_add_event_cb(values->buttons[app], HomePageButtonEventHandler, LV_EVENT_CLICKED, NULL);
 
-        label = lv_label_create(GetPageBackground());
+        label = lv_label_create(values->tiles[tileIndex]);
         lv_label_set_text(label, g_homeAppLabels[app]);
         lv_obj_set_style_text_font(label, UiFontGetDefault(), 0);
         if (theme == DEVICE_THEME_AURORA_GLASS) {
