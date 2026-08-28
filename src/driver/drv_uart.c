@@ -33,7 +33,7 @@ static void Usart1Init(void)
     RCC_PeriphCLKInitTypeDef clockInit = {0};
 
     huart1.Instance = USART1;
-    huart1.Init.BaudRate = 4000000;
+    huart1.Init.BaudRate = 921600;
     huart1.Init.WordLength = UART_WORDLENGTH_8B;
     huart1.Init.StopBits = UART_STOPBITS_1;
     huart1.Init.Parity = UART_PARITY_NONE;
