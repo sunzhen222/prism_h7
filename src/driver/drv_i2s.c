@@ -14,7 +14,6 @@ static volatile uint32_t g_i2sDmaFreeHalf;
 void I2sInit(void)
 {
     GPIO_InitTypeDef gpioInit = {0};
-    RCC_PeriphCLKInitTypeDef clockInit = {0};
 
     hi2s2.Instance = SPI2;
     hi2s2.Init.Mode = I2S_MODE_MASTER_TX;
@@ -27,18 +26,6 @@ void I2sInit(void)
     hi2s2.Init.WSInversion = I2S_WS_INVERSION_DISABLE;
     hi2s2.Init.Data24BitAlignment = I2S_DATA_24BIT_ALIGNMENT_RIGHT;
     hi2s2.Init.MasterKeepIOState = I2S_MASTER_KEEP_IO_STATE_DISABLE;
-
-    clockInit.PeriphClockSelection = RCC_PERIPHCLK_SPI2;
-    clockInit.PLL2.PLL2M = 1;
-    clockInit.PLL2.PLL2N = 45;
-    clockInit.PLL2.PLL2P = 2;
-    clockInit.PLL2.PLL2Q = 2;
-    clockInit.PLL2.PLL2R = 2;
-    clockInit.PLL2.PLL2RGE = RCC_PLL2VCIRANGE_3;
-    clockInit.PLL2.PLL2VCOSEL = RCC_PLL2VCOWIDE;
-    clockInit.PLL2.PLL2FRACN = 0;
-    clockInit.Spi123ClockSelection = RCC_SPI123CLKSOURCE_PLL2;
-    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
 
     __HAL_RCC_SPI2_CLK_ENABLE();
     __HAL_RCC_DMA1_CLK_ENABLE();

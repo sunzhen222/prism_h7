@@ -23,6 +23,7 @@
                 "${workspaceFolder}/src/tasks",
                 "${workspaceFolder}/src/utils",
                 "${workspaceFolder}/src/msg",
+                "${workspaceFolder}/src/fatfs",
                 "${workspaceFolder}/src/usb_device/App",
                 "${workspaceFolder}/src/usb_device/Target",
                 "${workspaceFolder}/src/usb_device/STM32_USB_Device_Library/Core/Inc",

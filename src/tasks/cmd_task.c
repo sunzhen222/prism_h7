@@ -67,13 +67,19 @@ void TestCmdRcvByte(uint8_t byte)
             g_testCmdRcvCount--;
         }
         g_testCmdRcvBuffer[g_testCmdRcvCount] = '\0';
-        (void)osMessageQueuePut(g_cmdQueueId, g_testCmdRcvBuffer, 0U, 0U);
+        osMessageQueuePut(g_cmdQueueId, g_testCmdRcvBuffer, 0U, 0U);
         g_testCmdRcvCount = 0U;
     } else if (g_testCmdRcvCount >= (TEST_CMD_BUFFER_SIZE - 1U)) {
         g_testCmdRcvCount = 0U;
     } else {
         g_testCmdRcvBuffer[g_testCmdRcvCount++] = byte;
     }
+}
+
+void TestCmdResetReceiver(void)
+{
+    g_testCmdRcvCount = 0;
+    g_testCmdLastRxTick = 0;
 }
 
 static void CmdTask(void *argument)

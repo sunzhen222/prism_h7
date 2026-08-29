@@ -20,8 +20,8 @@ static void QrScannerUnlock(void);
 static void QrScannerConvertFrame(const uint16_t *frame, uint32_t frameWidth, uint8_t *image);
 static void QrScannerBuildResult(const struct quirc_data *data, UiMsgQrResult_t *result);
 
-static struct quirc g_qrDecoder __attribute__((section(".axi_ram.qr_decoder"), aligned(32)));
-static struct quirc_flood_fill_vars g_qrFloodFill[QR_SCANNER_FLOOD_FILL_COUNT] __attribute__((section(".axi_ram.qr_flood_fill"), aligned(32)));
+static struct quirc g_qrDecoder __attribute__((aligned(32)));
+static struct quirc_flood_fill_vars g_qrFloodFill[QR_SCANNER_FLOOD_FILL_COUNT] __attribute__((section(".d3_ram.qr_flood_fill"), aligned(32)));
 static struct quirc_code g_qrCode __attribute__((section(".d3_ram.qr_code"), aligned(32)));
 static struct quirc_data g_qrData __attribute__((section(".d3_ram.qr_data"), aligned(32)));
 static uint8_t *g_qrImage;

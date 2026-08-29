@@ -34,6 +34,8 @@
 #include "stm32h7xx_hal.h"
 #include "drv_uart.h"
 #include "software_version.h"
+#include "flash_map.h"
+#include "drv_flash.h"
 
 #if __STDC_VERSION__ < 199901L
 #error "must be C99 or higher. try to add '-std=c99' to compile parameters"
@@ -682,13 +684,31 @@ void cm_backtrace_fault(uint32_t fault_handler_lr, uint32_t fault_handler_sp)
     NVIC_SystemReset();
 }
 
+//void cmb_println(const char *format, ...)
+//{
+//    va_list args;
+//
+//    va_start(args, format);
+//    vprintf(format, args);
+//    printf("\n");
+//    va_end(args);
+//}
 void cmb_println(const char *format, ...)
 {
+    static uint32_t flashWriteIndex = 0;
     va_list args;
+    char str[256] = {0};
 
     va_start(args, format);
     vprintf(format, args);
     printf("\n");
+    va_end(args);
+
+    va_start(args, format);
+    vsprintf(str, format, args);
+    strcat(str, "\n");
+    FlashProgram(FLASH_ADDR_ERR_INFO + flashWriteIndex, (uint8_t *)str, strlen(str));
+    flashWriteIndex += strlen(str);
     va_end(args);
 }
 

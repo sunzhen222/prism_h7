@@ -145,6 +145,21 @@ void MpuConfig(void)
     MPU_InitStruct.IsBufferable = MPU_ACCESS_NOT_BUFFERABLE;
 
     HAL_MPU_ConfigRegion(&MPU_InitStruct);
+
+    /* DMA1 writes the USART1 circular buffer in non-cacheable normal D2 SRAM. */
+    MPU_InitStruct.Enable = MPU_REGION_ENABLE;
+    MPU_InitStruct.Number = MPU_REGION_NUMBER4;
+    MPU_InitStruct.BaseAddress = 0x30000000;
+    MPU_InitStruct.Size = MPU_REGION_SIZE_32KB;
+    MPU_InitStruct.SubRegionDisable = 0x00;
+    MPU_InitStruct.TypeExtField = MPU_TEX_LEVEL1;
+    MPU_InitStruct.AccessPermission = MPU_REGION_FULL_ACCESS;
+    MPU_InitStruct.DisableExec = MPU_INSTRUCTION_ACCESS_DISABLE;
+    MPU_InitStruct.IsShareable = MPU_ACCESS_SHAREABLE;
+    MPU_InitStruct.IsCacheable = MPU_ACCESS_NOT_CACHEABLE;
+    MPU_InitStruct.IsBufferable = MPU_ACCESS_NOT_BUFFERABLE;
+
+    HAL_MPU_ConfigRegion(&MPU_InitStruct);
     HAL_MPU_Enable(MPU_PRIVILEGED_DEFAULT);
 }
 
@@ -152,6 +167,7 @@ void SystemClockConfig(void)
 {
     RCC_OscInitTypeDef RCC_OscInitStruct = {0};
     RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+    RCC_PeriphCLKInitTypeDef peripheralClockInit = {0};
     bool cpuFreqBoostEnabled;
 
     HAL_PWREx_ConfigSupply(PWR_LDO_SUPPLY);
@@ -199,6 +215,20 @@ void SystemClockConfig(void)
 
     ASSERT(HAL_RCC_ClockConfig(&RCC_ClkInitStruct,
                                FLASH_LATENCY_3) == HAL_OK);
+
+    peripheralClockInit.PeriphClockSelection = RCC_PERIPHCLK_USART1 | RCC_PERIPHCLK_ADC | RCC_PERIPHCLK_SPI2;
+    peripheralClockInit.PLL2.PLL2M = 1;
+    peripheralClockInit.PLL2.PLL2N = 45;
+    peripheralClockInit.PLL2.PLL2P = 2;
+    peripheralClockInit.PLL2.PLL2Q = 2;
+    peripheralClockInit.PLL2.PLL2R = 2;
+    peripheralClockInit.PLL2.PLL2RGE = RCC_PLL2VCIRANGE_3;
+    peripheralClockInit.PLL2.PLL2VCOSEL = RCC_PLL2VCOWIDE;
+    peripheralClockInit.PLL2.PLL2FRACN = 0;
+    peripheralClockInit.Usart16ClockSelection = RCC_USART16910CLKSOURCE_PLL2;
+    peripheralClockInit.AdcClockSelection = RCC_ADCCLKSOURCE_PLL2;
+    peripheralClockInit.Spi123ClockSelection = RCC_SPI123CLKSOURCE_PLL2;
+    ASSERT(HAL_RCCEx_PeriphCLKConfig(&peripheralClockInit) == HAL_OK);
     HAL_RCC_MCOConfig(RCC_MCO1, RCC_MCO1SOURCE_HSI48, RCC_MCODIV_2);
 
     __HAL_RCC_SYSCFG_CLK_ENABLE();

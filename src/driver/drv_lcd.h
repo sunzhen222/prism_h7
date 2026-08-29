@@ -30,6 +30,12 @@ void LcdDraw(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY,
 bool LcdDrawDma(uint16_t startX, uint16_t startY, uint16_t endX,
                 uint16_t endY, const void *map,
                 LcdDrawCompleteCallback_t completeCallback, void *argument);
+bool LcdDrawExternalDma(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY, const void *map, LcdDrawCompleteCallback_t completeCallback, void *argument);
+bool LcdAcquireExternalOwner(void);
+void LcdReleaseExternalOwner(void);
+bool LcdIsExternalOwned(void);
+bool LcdWaitDma(uint32_t timeout);
+bool LcdAbortExternalDma(void);
 
 /* Changes byte swapping only while the LCD MDMA channel is idle. */
 bool LcdSetDmaByteSwap(bool enable);

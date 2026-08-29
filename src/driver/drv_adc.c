@@ -11,7 +11,6 @@ static ADC_HandleTypeDef hadc3;
 void AdcInit(void)
 {
     GPIO_InitTypeDef gpioInit = {0};
-    RCC_PeriphCLKInitTypeDef clockInit = {0};
 
     hadc1.Instance = ADC1;
     hadc1.Init.ClockPrescaler = ADC_CLOCK_ASYNC_DIV4;
@@ -47,18 +46,6 @@ void AdcInit(void)
     hadc3.Init.Overrun = ADC_OVR_DATA_PRESERVED;
     hadc3.Init.LeftBitShift = ADC_LEFTBITSHIFT_NONE;
     hadc3.Init.OversamplingMode = DISABLE;
-
-    clockInit.PeriphClockSelection = RCC_PERIPHCLK_ADC;
-    clockInit.PLL2.PLL2M = 1;
-    clockInit.PLL2.PLL2N = 45;
-    clockInit.PLL2.PLL2P = 2;
-    clockInit.PLL2.PLL2Q = 2;
-    clockInit.PLL2.PLL2R = 2;
-    clockInit.PLL2.PLL2RGE = RCC_PLL2VCIRANGE_3;
-    clockInit.PLL2.PLL2VCOSEL = RCC_PLL2VCOWIDE;
-    clockInit.PLL2.PLL2FRACN = 0;
-    clockInit.AdcClockSelection = RCC_ADCCLKSOURCE_PLL2;
-    ASSERT(HAL_RCCEx_PeriphCLKConfig(&clockInit) == HAL_OK);
 
     __HAL_RCC_ADC12_CLK_ENABLE();
     __HAL_RCC_ADC3_CLK_ENABLE();

@@ -318,6 +318,10 @@ static void RunHomeApp(HomeApp_t app)
         printf("sound meter button pressed\n");
         EnterNewPage(&g_soundMeterPage);
         break;
+    case HOME_APP_EXT_DISPLAY:
+        printf("ext display button pressed\n");
+        EnterNewPage(&g_extDisplayPage);
+        break;
     default:
         break;
     }

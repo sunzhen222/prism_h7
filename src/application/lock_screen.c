@@ -5,6 +5,7 @@
 #include "drv_button.h"
 #include "drv_lcd.h"
 #include "drv_touch.h"
+#include "uart_display_task.h"
 #include "user_assert.h"
 #include "user_msg.h"
 #include "user_utils.h"
@@ -39,8 +40,10 @@ void ClearLockScreenTime(void)
 void LockScreen(void)
 {
     bool touchWakeupEnabled;
+    bool uartDisplayEnabled;
 
-    if (g_screenLocked) {
+    uartDisplayEnabled = UartDisplayIsEnabled();
+    if (g_screenLocked || uartDisplayEnabled) {
         return;
     }
     touchWakeupEnabled = DeviceSettingsGetTouchWakeupEnabled();
@@ -90,8 +93,14 @@ static void LockScreenTimerFunc(void *argument)
 {
     uint32_t lockScreenTime;
     uint32_t lockScreenTimeout;
+    bool uartDisplayEnabled;
 
     UNUSED(argument);
+    uartDisplayEnabled = UartDisplayIsEnabled();
+    if (uartDisplayEnabled) {
+        ClearLockScreenTime();
+        return;
+    }
     lockScreenTime = DeviceSettingsGetLockScreenTime();
     if (lockScreenTime > LOCK_SCREEN_TIME_MAX_SECONDS) {
         ClearLockScreenTime();

@@ -40,6 +40,7 @@ static TIM_HandleTypeDef g_lcdBacklightTimer;
 static MDMA_HandleTypeDef g_lcdDma;
 static bool g_lcdBacklightInitialized;
 static bool g_lcdIsOpen;
+static volatile bool g_lcdExternalOwned;
 static uint32_t g_lcdBrightness;
 static LcdDrawCompleteCallback_t g_lcdDrawCompleteCallback;
 static void *g_lcdDrawCompleteArgument;
@@ -56,6 +57,7 @@ static void LcdDmaInit(void);
 static void LcdDmaComplete(MDMA_HandleTypeDef *dma);
 static void LcdDmaError(MDMA_HandleTypeDef *dma);
 static void LcdDmaFinish(void);
+static bool LcdStartDma(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY, const void *map, LcdDrawCompleteCallback_t completeCallback, void *argument);
 static void LcdCleanDCache(const void *address, uint32_t size);
 static void LcdTestFunc(int argc, char *argv[]);
 static void LcdTestFillBuffer(uint16_t *buffer, uint32_t pixelCount,
@@ -188,6 +190,93 @@ void LcdDraw(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY,
 bool LcdDrawDma(uint16_t startX, uint16_t startY, uint16_t endX,
                 uint16_t endY, const void *map,
                 LcdDrawCompleteCallback_t completeCallback, void *argument)
+{
+    if (g_lcdExternalOwned) {
+        return false;
+    }
+    return LcdStartDma(startX, startY, endX, endY, map, completeCallback, argument);
+}
+
+bool LcdDrawExternalDma(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY, const void *map, LcdDrawCompleteCallback_t completeCallback, void *argument)
+{
+    if (!g_lcdExternalOwned) {
+        return false;
+    }
+    return LcdStartDma(startX, startY, endX, endY, map, completeCallback, argument);
+}
+
+bool LcdAcquireExternalOwner(void)
+{
+    if (g_lcdExternalOwned) {
+        return false;
+    }
+    g_lcdExternalOwned = true;
+    return true;
+}
+
+void LcdReleaseExternalOwner(void)
+{
+    g_lcdExternalOwned = false;
+}
+
+bool LcdIsExternalOwned(void)
+{
+    return g_lcdExternalOwned;
+}
+
+bool LcdWaitDma(uint32_t timeout)
+{
+    HAL_MDMA_StateTypeDef dmaState;
+    uint32_t startTick = HAL_GetTick();
+    uint32_t elapsed;
+
+    dmaState = HAL_MDMA_GetState(&g_lcdDma);
+    while (dmaState == HAL_MDMA_STATE_BUSY) {
+        elapsed = HAL_GetTick() - startTick;
+        if (elapsed >= timeout) {
+            return false;
+        }
+        osDelay(1);
+        dmaState = HAL_MDMA_GetState(&g_lcdDma);
+    }
+    return dmaState == HAL_MDMA_STATE_READY;
+}
+
+bool LcdAbortExternalDma(void)
+{
+    HAL_MDMA_StateTypeDef dmaState;
+    HAL_StatusTypeDef abortStatus;
+    HAL_StatusTypeDef deinitStatus;
+    bool callbackPending;
+
+    if (!g_lcdExternalOwned) {
+        return false;
+    }
+    dmaState = HAL_MDMA_GetState(&g_lcdDma);
+    if (dmaState == HAL_MDMA_STATE_READY) {
+        return true;
+    }
+    callbackPending = g_lcdDrawCompleteCallback != NULL;
+    if (dmaState == HAL_MDMA_STATE_BUSY) {
+        abortStatus = HAL_MDMA_Abort(&g_lcdDma);
+    } else {
+        abortStatus = HAL_ERROR;
+    }
+    if (abortStatus != HAL_OK) {
+        deinitStatus = HAL_MDMA_DeInit(&g_lcdDma);
+        if (deinitStatus != HAL_OK) {
+            return false;
+        }
+        LcdDmaInit();
+    }
+    if (callbackPending) {
+        LcdDmaFinish();
+    }
+    dmaState = HAL_MDMA_GetState(&g_lcdDma);
+    return dmaState == HAL_MDMA_STATE_READY;
+}
+
+static bool LcdStartDma(uint16_t startX, uint16_t startY, uint16_t endX, uint16_t endY, const void *map, LcdDrawCompleteCallback_t completeCallback, void *argument)
 {
     HAL_MDMA_StateTypeDef dmaState;
     HAL_StatusTypeDef startStatus;
@@ -510,7 +599,7 @@ static void LcdTestDrawFullScreen(const uint16_t *buffer, bool useDma)
 
 static void LcdTestDmaComplete(void *argument)
 {
-    (void)osSemaphoreRelease((osSemaphoreId_t)argument);
+    osSemaphoreRelease((osSemaphoreId_t)argument);
 }
 
 static void LcdTestPrintResult(const char *name, uint32_t totalTimeMs)

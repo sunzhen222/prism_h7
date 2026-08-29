@@ -41,9 +41,11 @@
 #include "wireless_task.h"
 #include "sound_meter_task.h"
 #include "ui_task.h"
+#include "uart_display_task.h"
 #include "ui_image.h"
 #include "user_fs.h"
 #include "user_msg.h"
+#include "save_error.h"
 
 void Startup(void)
 {
@@ -84,7 +86,9 @@ void Startup(void)
     Mp3TestInit();
     MicTestInit();
     CreateCmdTask();
+    CreateUartDisplayTask();
     UartStart();
+    SaveLastError();
     CreateAudioTask();
     CreateSoundMeterTask();
     CreateUiTask();

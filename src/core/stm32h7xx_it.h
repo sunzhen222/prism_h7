@@ -60,6 +60,7 @@ void EXTI15_10_IRQHandler(void);
 void TIM2_IRQHandler(void);
 void OTG_HS_IRQHandler(void);
 void MDMA_IRQHandler(void);
+void DMA1_Stream2_IRQHandler(void);
 /* USER CODE BEGIN EFP */
 
 /* USER CODE END EFP */

@@ -5,5 +5,6 @@
 
 void CreateCmdTask(void);
 void TestCmdRcvByte(uint8_t byte);
+void TestCmdResetReceiver(void);
 
 #endif

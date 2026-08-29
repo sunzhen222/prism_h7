@@ -23,7 +23,7 @@
 #define CAMERA_SCANNER_GUIDE_THICKNESS   3
 #define CAMERA_SCANNER_GUIDE_COLOR       0x07e0
 
-static bool g_cameraWorking = false;
+static volatile bool g_cameraWorking = false;
 static CameraMode_t g_cameraMode = CAMERA_MODE_PHOTO;
 static uint16_t *g_cameraFrameBuffer = NULL;
 static uint32_t g_cameraFrameIndex = 0;
@@ -50,6 +50,13 @@ void CameraInit(void)
 
 void StartCamera(CameraMode_t mode)
 {
+    bool lcdOwned;
+
+    lcdOwned = LcdIsExternalOwned();
+    if (lcdOwned) {
+        printf("camera unavailable while uart display is active\n");
+        return;
+    }
     g_cameraMode = mode;
     g_cameraWorking = true;
     g_cameraFrameIndex = 0;

@@ -185,6 +185,11 @@ void DMA1_Stream1_IRQHandler(void)
     DfsdmDmaIrqHandler();
 }
 
+void DMA1_Stream2_IRQHandler(void)
+{
+    Uart1DmaIrqHandler();
+}
+
 void DCMI_PSSI_IRQHandler(void)
 {
     DcmiIrqHandler();

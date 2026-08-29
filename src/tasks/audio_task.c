@@ -108,9 +108,9 @@ static volatile AudioTaskRecordState_t g_audioRecordState = AUDIO_TASK_RECORD_ID
 static bool g_audioDmaPaused;
 static StaticTask_t g_audioTaskControlBlock;
 static uint8_t g_audioTaskStack[AUDIO_TASK_STACK_SIZE]               __attribute__((section(".axi_ram.audio_stack"), aligned(32)));
-static mp3dec_t g_mp3Decoder                                        __attribute__((section(".axi_ram.mp3_decoder"), aligned(32)));
-static uint8_t g_mp3InputBuffer[MP3_INPUT_BUFFER_SIZE]              __attribute__((section(".axi_ram.mp3_input"), aligned(32)));
-static mp3d_sample_t g_mp3PcmBuffer[2][MP3_DMA_HALF_SAMPLE_CAPACITY] __attribute__((section(".d2_ram.mp3_pcm"), aligned(32)));
+static mp3dec_t g_mp3Decoder                                        __attribute__((section(".d3_ram.mp3_decoder"), aligned(32)));
+static uint8_t g_mp3InputBuffer[MP3_INPUT_BUFFER_SIZE]              __attribute__((section(".d2_ram.mp3_input"), aligned(32)));
+static mp3d_sample_t g_mp3PcmBuffer[2][MP3_DMA_HALF_SAMPLE_CAPACITY] __attribute__((section(".axi_ram.mp3_pcm"), aligned(32)));
 
 void CreateAudioTask(void)
 {
