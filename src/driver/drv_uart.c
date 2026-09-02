@@ -5,9 +5,10 @@
 #include "user_assert.h"
 #include "user_utils.h"
 
-#define UART1_NORMAL_BAUD_RATE       921600
-#define UART1_RX_DMA_BUFFER_SIZE     (16 * 1024)
-#define UART1_TX_TIMEOUT_MS          5000
+#define UART1_NORMAL_BAUD_RATE                    921600
+#define UART1_RX_DMA_BUFFER_SIZE                  (16 * 1024)
+#define UART1_TX_TIMEOUT_MS                       5000
+#define UART1_OVERSAMPLING_16_MAX_BAUD_RATE       11250000
 
 UART_HandleTypeDef huart1;
 UART_HandleTypeDef huart4;
@@ -255,6 +256,7 @@ static bool Uart1ApplyBaudRate(uint32_t baudRate)
         return false;
     }
     huart1.Init.BaudRate = baudRate;
+    huart1.Init.OverSampling = baudRate > UART1_OVERSAMPLING_16_MAX_BAUD_RATE ? UART_OVERSAMPLING_8 : UART_OVERSAMPLING_16;
     status = HAL_UART_Init(&huart1);
     if (status != HAL_OK) {
         return false;

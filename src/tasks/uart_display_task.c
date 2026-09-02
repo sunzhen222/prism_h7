@@ -230,7 +230,7 @@ static bool UartDisplayParseUnsigned(const char *text, uint32_t *value)
 
 static bool UartDisplayBaudRateSupported(uint32_t baudRate)
 {
-    static const uint32_t supportedBaudRates[] = {921600, 1000000, 2000000, 3000000, 4000000, 6000000};
+    static const uint32_t supportedBaudRates[] = {921600, 1000000, 2000000, 3000000, 4000000, 6000000, 9000000, 15000000};
     uint32_t index;
 
     for (index = 0; index < (sizeof(supportedBaudRates) / sizeof(supportedBaudRates[0])); index++) {
