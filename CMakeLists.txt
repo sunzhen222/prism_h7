@@ -166,9 +166,14 @@ set(LVGL_HOT_FILES
     "${LVGL_DIR}/src/draw/sw/lv_draw_sw_img.c"
     "${LVGL_DIR}/src/draw/sw/lv_draw_sw_mask.c"
     "${LVGL_DIR}/src/misc/lv_color.c"
+    "${LVGL_DIR}/src/libs/tjpgd/tjpgd.c"
 )
 set_source_files_properties(${LVGL_HOT_FILES}
     TARGET_DIRECTORY lvgl
+    PROPERTIES COMPILE_OPTIONS "-O3"
+)
+
+set_source_files_properties("${APPLICATION_DIR}/uart_display.c"
     PROPERTIES COMPILE_OPTIONS "-O3"
 )
 

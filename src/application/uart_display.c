@@ -1,5 +1,6 @@
 #include "uart_display.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "camera.h"
@@ -9,6 +10,7 @@
 #include "drv_uart.h"
 #include "general_msg.h"
 #include "stm32h7xx_hal.h"
+#include "tjpgd.h"
 #include "user_assert.h"
 #include "user_memory.h"
 #include "user_msg.h"
@@ -20,6 +22,9 @@
 #define UART_DISPLAY_PAYLOAD_CRC_SIZE      4
 #define UART_DISPLAY_MAX_PAYLOAD_SIZE      (320 * 480 * 2)
 #define UART_DISPLAY_PIXEL_FORMAT_RGB565   1
+#define UART_DISPLAY_PIXEL_FORMAT_JPEG     2
+#define UART_DISPLAY_JPEG_WORK_BUFFER_SIZE 4096
+#define UART_DISPLAY_FRAME_ACK_PAYLOAD_SIZE 4
 #define UART_DISPLAY_TX_TIMEOUT_MS         1000
 #define UART_DISPLAY_LCD_TIMEOUT_MS        1000
 
@@ -56,27 +61,45 @@ typedef struct {
 } UartDisplayParser_t;
 
 typedef struct {
+    const uint8_t *data;
+    uint32_t size;
+    uint32_t offset;
+    uint16_t *pixels;
+    uint16_t width;
+    uint16_t height;
+} UartDisplayJpegReader_t;
+
+typedef struct {
     volatile bool active;
     bool firstFrame;
     uint16_t width;
     uint16_t height;
     uint32_t framebufferSize;
     uint8_t *framebuffer;
+    uint8_t *jpegBuffer;
+    uint32_t jpegBufferSize;
     UartDisplayParser_t parser;
 } UartDisplaySession_t;
 
 static const uint8_t g_uartDisplayMagicBytes[4] = {0x55, 0x44, 0x53, 0x50};
 static UartDisplaySession_t g_uartDisplaySession;
 static osSemaphoreId_t g_uartDisplayLcdSemaphore;
+static JDEC g_uartDisplayJpegDecoder __attribute__((section(".axi_ram.uart_display_jpeg_decoder"), aligned(32)));
+static uint8_t g_uartDisplayJpegWorkBuffer[UART_DISPLAY_JPEG_WORK_BUFFER_SIZE] __attribute__((section(".axi_ram.uart_display_jpeg_work"), aligned(32)));
 
 static uint32_t UartDisplayGetU32(const uint8_t *data);
 static void UartDisplayPutU32(uint8_t *data, uint32_t value);
 static bool UartDisplaySendControl(uint8_t type, uint32_t sequence, uint32_t arg0, uint32_t arg1);
+static bool UartDisplaySendFrameAck(uint32_t sequence, uint32_t receiveTimeUs, uint32_t payloadLength, uint32_t decodeTimeUs);
 static void UartDisplayResetParser(void);
 static void UartDisplayConsumeMagic(uint8_t byte);
 static void UartDisplayResyncHeader(void);
 static bool UartDisplayPreparePacket(void);
 static UartDisplayAction_t UartDisplayFinishPacket(void);
+static bool UartDisplayEnsureJpegResources(uint32_t payloadLength);
+static bool UartDisplayDecodeJpeg(void);
+static size_t UartDisplayJpegInput(JDEC *decoder, uint8_t *buffer, size_t size);
+static int UartDisplayJpegOutput(JDEC *decoder, void *bitmap, JRECT *rectangle);
 static bool UartDisplayDrawFrame(void);
 static void UartDisplayLcdComplete(void *argument);
 
@@ -163,6 +186,11 @@ void UartDisplayClose(void)
         ExtFree(g_uartDisplaySession.framebuffer);
         g_uartDisplaySession.framebuffer = NULL;
     }
+    if (g_uartDisplaySession.jpegBuffer != NULL) {
+        ExtFree(g_uartDisplaySession.jpegBuffer);
+        g_uartDisplaySession.jpegBuffer = NULL;
+    }
+    g_uartDisplaySession.jpegBufferSize = 0;
     g_uartDisplaySession.framebufferSize = 0;
     UartDisplayResetParser();
     LcdReleaseExternalOwner();
@@ -203,6 +231,7 @@ UartDisplayAction_t UartDisplayProcessData(const uint8_t *data, uint32_t size)
     UartDisplayAction_t action = UART_DISPLAY_ACTION_CONTINUE;
     uint32_t offset = 0;
     uint32_t copyCount;
+    uint8_t *payloadBuffer;
     bool headerValid;
 
     if (!g_uartDisplaySession.active || (data == NULL)) {
@@ -235,7 +264,8 @@ UartDisplayAction_t UartDisplayProcessData(const uint8_t *data, uint32_t size)
             if (copyCount > (size - offset)) {
                 copyCount = size - offset;
             }
-            memcpy(g_uartDisplaySession.framebuffer + parser->payloadCount, data + offset, copyCount);
+            payloadBuffer = parser->arg1 == UART_DISPLAY_PIXEL_FORMAT_JPEG ? g_uartDisplaySession.jpegBuffer : g_uartDisplaySession.framebuffer;
+            memcpy(payloadBuffer + parser->payloadCount, data + offset, copyCount);
             parser->payloadCrc = crc32_ieee(parser->payloadCrc, data + offset, copyCount);
             parser->payloadCount += copyCount;
             offset += copyCount;
@@ -287,6 +317,27 @@ static bool UartDisplaySendControl(uint8_t type, uint32_t sequence, uint32_t arg
     UartDisplayPutU32(packet + 20, arg1);
     headerCrc = crc32_ieee(0, packet, UART_DISPLAY_HEADER_CRC_SIZE);
     UartDisplayPutU32(packet + 24, headerCrc);
+    return Uart1DisplayTransmit(packet, sizeof(packet), UART_DISPLAY_TX_TIMEOUT_MS);
+}
+
+static bool UartDisplaySendFrameAck(uint32_t sequence, uint32_t receiveTimeUs, uint32_t payloadLength, uint32_t decodeTimeUs)
+{
+    uint8_t packet[UART_DISPLAY_HEADER_SIZE + UART_DISPLAY_FRAME_ACK_PAYLOAD_SIZE + UART_DISPLAY_PAYLOAD_CRC_SIZE] = {0};
+    uint32_t headerCrc;
+    uint32_t payloadCrc;
+
+    UartDisplayPutU32(packet, UART_DISPLAY_MAGIC);
+    packet[4] = UART_DISPLAY_VERSION;
+    packet[5] = UART_DISPLAY_PACKET_FRAME_ACK;
+    UartDisplayPutU32(packet + 8, sequence);
+    UartDisplayPutU32(packet + 12, UART_DISPLAY_FRAME_ACK_PAYLOAD_SIZE);
+    UartDisplayPutU32(packet + 16, receiveTimeUs);
+    UartDisplayPutU32(packet + 20, payloadLength);
+    headerCrc = crc32_ieee(0, packet, UART_DISPLAY_HEADER_CRC_SIZE);
+    UartDisplayPutU32(packet + 24, headerCrc);
+    UartDisplayPutU32(packet + UART_DISPLAY_HEADER_SIZE, decodeTimeUs);
+    payloadCrc = crc32_ieee(0, packet + UART_DISPLAY_HEADER_SIZE, UART_DISPLAY_FRAME_ACK_PAYLOAD_SIZE);
+    UartDisplayPutU32(packet + UART_DISPLAY_HEADER_SIZE + UART_DISPLAY_FRAME_ACK_PAYLOAD_SIZE, payloadCrc);
     return Uart1DisplayTransmit(packet, sizeof(packet), UART_DISPLAY_TX_TIMEOUT_MS);
 }
 
@@ -357,6 +408,7 @@ static bool UartDisplayPreparePacket(void)
     uint32_t expectedDimensions;
     uint32_t expectedLength;
     uint16_t flags;
+    bool jpegResourcesReady;
     bool responseSent;
 
     parser->sequence = UartDisplayGetU32(parser->header + 8);
@@ -387,15 +439,29 @@ static bool UartDisplayPreparePacket(void)
             parser->responseFailed = !responseSent;
             return false;
         }
-        if (parser->arg1 != UART_DISPLAY_PIXEL_FORMAT_RGB565) {
+        if ((parser->arg1 != UART_DISPLAY_PIXEL_FORMAT_RGB565) && (parser->arg1 != UART_DISPLAY_PIXEL_FORMAT_JPEG)) {
             responseSent = UartDisplaySendNack(parser->sequence, UART_DISPLAY_ERROR_STATE);
             parser->responseFailed = !responseSent;
             return false;
         }
-        if ((parser->payloadLength != expectedLength) || (parser->payloadLength > UART_DISPLAY_MAX_PAYLOAD_SIZE)) {
+        if (parser->arg1 == UART_DISPLAY_PIXEL_FORMAT_RGB565) {
+            if (parser->payloadLength != expectedLength) {
+                responseSent = UartDisplaySendNack(parser->sequence, UART_DISPLAY_ERROR_PAYLOAD_LENGTH);
+                parser->responseFailed = !responseSent;
+                return false;
+            }
+        } else if ((parser->payloadLength == 0) || (parser->payloadLength > UART_DISPLAY_MAX_PAYLOAD_SIZE)) {
             responseSent = UartDisplaySendNack(parser->sequence, UART_DISPLAY_ERROR_PAYLOAD_LENGTH);
             parser->responseFailed = !responseSent;
             return false;
+        }
+        if (parser->arg1 == UART_DISPLAY_PIXEL_FORMAT_JPEG) {
+            jpegResourcesReady = UartDisplayEnsureJpegResources(parser->payloadLength);
+            if (!jpegResourcesReady) {
+                responseSent = UartDisplaySendNack(parser->sequence, UART_DISPLAY_ERROR_INTERNAL);
+                parser->responseFailed = !responseSent;
+                return false;
+            }
         }
         parser->receiveStartCycles = DWT->CYCCNT;
         parser->parseState = UART_DISPLAY_PARSE_PAYLOAD;
@@ -421,7 +487,10 @@ static UartDisplayAction_t UartDisplayFinishPacket(void)
     uint32_t receiveCycles;
     uint32_t receiveTimeUs;
     uint32_t cyclesPerUs;
+    uint32_t decodeStartCycles;
+    uint32_t decodeTimeUs = 0;
     bool frameDrawn;
+    bool frameDecoded;
     bool responseSent;
 
     receivedPayloadCrc = UartDisplayGetU32(parser->payloadCrcBytes);
@@ -447,16 +516,117 @@ static UartDisplayAction_t UartDisplayFinishPacket(void)
         cyclesPerUs = 1;
     }
     receiveTimeUs = receiveCycles / cyclesPerUs;
+    if (parser->arg1 == UART_DISPLAY_PIXEL_FORMAT_JPEG) {
+        decodeStartCycles = DWT->CYCCNT;
+        frameDecoded = UartDisplayDecodeJpeg();
+        decodeTimeUs = (DWT->CYCCNT - decodeStartCycles) / cyclesPerUs;
+        if (!frameDecoded) {
+            responseSent = UartDisplaySendNack(parser->sequence, UART_DISPLAY_ERROR_JPEG);
+            if (!responseSent) {
+                return UART_DISPLAY_ACTION_FATAL;
+            }
+            return UART_DISPLAY_ACTION_CONTINUE;
+        }
+    }
     frameDrawn = UartDisplayDrawFrame();
     if (!frameDrawn) {
         responseSent = UartDisplaySendNack(parser->sequence, UART_DISPLAY_ERROR_LCD);
         return UART_DISPLAY_ACTION_FATAL;
     }
-    responseSent = UartDisplaySendControl(UART_DISPLAY_PACKET_FRAME_ACK, parser->sequence, receiveTimeUs, parser->payloadLength);
+    responseSent = UartDisplaySendFrameAck(parser->sequence, receiveTimeUs, parser->payloadLength, decodeTimeUs);
     if (!responseSent) {
         return UART_DISPLAY_ACTION_FATAL;
     }
     return UART_DISPLAY_ACTION_CONTINUE;
+}
+
+static bool UartDisplayEnsureJpegResources(uint32_t payloadLength)
+{
+    uint8_t *resizedBuffer;
+
+    if ((g_uartDisplaySession.jpegBuffer != NULL) && (g_uartDisplaySession.jpegBufferSize >= payloadLength)) {
+        return true;
+    }
+
+    if (g_uartDisplaySession.jpegBufferSize < payloadLength) {
+        resizedBuffer = ExtRealloc(g_uartDisplaySession.jpegBuffer, payloadLength);
+        if (resizedBuffer != NULL) {
+            g_uartDisplaySession.jpegBuffer = resizedBuffer;
+            g_uartDisplaySession.jpegBufferSize = payloadLength;
+        }
+    }
+    if ((g_uartDisplaySession.jpegBuffer != NULL) && (g_uartDisplaySession.jpegBufferSize >= payloadLength)) {
+        return true;
+    }
+
+    printf("uart display jpeg buffer allocation failed payload=%lu buffer=%p size=%lu\n", (unsigned long)payloadLength, (void *)g_uartDisplaySession.jpegBuffer, (unsigned long)g_uartDisplaySession.jpegBufferSize);
+    PrintHeapInfo();
+    return false;
+}
+
+static bool UartDisplayDecodeJpeg(void)
+{
+    UartDisplayParser_t *parser = &g_uartDisplaySession.parser;
+    UartDisplayJpegReader_t reader = {0};
+    JRESULT prepareResult;
+    JRESULT decodeResult;
+
+    reader.data = g_uartDisplaySession.jpegBuffer;
+    reader.size = parser->payloadLength;
+    reader.pixels = (uint16_t *)g_uartDisplaySession.framebuffer;
+    reader.width = g_uartDisplaySession.width;
+    reader.height = g_uartDisplaySession.height;
+    prepareResult = jd_prepare(&g_uartDisplayJpegDecoder, UartDisplayJpegInput, g_uartDisplayJpegWorkBuffer, UART_DISPLAY_JPEG_WORK_BUFFER_SIZE, &reader);
+    if (prepareResult != JDR_OK) {
+        return false;
+    }
+    if ((g_uartDisplayJpegDecoder.width != reader.width) || (g_uartDisplayJpegDecoder.height != reader.height)) {
+        return false;
+    }
+    decodeResult = jd_decomp(&g_uartDisplayJpegDecoder, UartDisplayJpegOutput, 0);
+    return decodeResult == JDR_OK;
+}
+
+static size_t UartDisplayJpegInput(JDEC *decoder, uint8_t *buffer, size_t size)
+{
+    UartDisplayJpegReader_t *reader = decoder->device;
+    size_t remaining;
+    size_t readSize;
+
+    remaining = reader->size - reader->offset;
+    readSize = size < remaining ? size : remaining;
+    if (buffer != NULL) {
+        memcpy(buffer, reader->data + reader->offset, readSize);
+    }
+    reader->offset += readSize;
+    return readSize;
+}
+
+static int UartDisplayJpegOutput(JDEC *decoder, void *bitmap, JRECT *rectangle)
+{
+    UartDisplayJpegReader_t *reader = decoder->device;
+    const uint8_t *sourcePixels = bitmap;
+    const uint8_t *sourceRow;
+    uint16_t *destination;
+    uint32_t rectangleWidth;
+
+    if ((rectangle->right >= reader->width) || (rectangle->bottom >= reader->height)) {
+        return 0;
+    }
+
+    rectangleWidth = (uint32_t)rectangle->right - rectangle->left + 1;
+    for (uint32_t y = rectangle->top; y <= rectangle->bottom; y++) {
+        sourceRow = sourcePixels + (y - rectangle->top) * rectangleWidth * 3;
+        destination = reader->pixels + (uint32_t)y * reader->width + rectangle->left;
+        for (uint32_t x = rectangle->left; x <= rectangle->right; x++) {
+            uint8_t blue = *sourceRow++;
+            uint8_t green = *sourceRow++;
+            uint8_t red = *sourceRow++;
+
+            *destination++ = (uint16_t)(((uint16_t)(red & 0xf8) << 8) | ((uint16_t)(green & 0xfc) << 3) | (blue >> 3));
+        }
+    }
+    return 1;
 }
 
 static bool UartDisplayDrawFrame(void)

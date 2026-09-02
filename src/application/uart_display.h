@@ -22,6 +22,7 @@ typedef enum {
     UART_DISPLAY_ERROR_UART = 8,
     UART_DISPLAY_ERROR_LCD = 9,
     UART_DISPLAY_ERROR_INTERNAL = 10,
+    UART_DISPLAY_ERROR_JPEG = 11,
 } UartDisplayError_t;
 
 void UartDisplayInit(void);
