@@ -151,6 +151,11 @@ int main(int argc, char *argv[])
             case SDL_QUIT:
                 running = false;
                 break;
+            case SDL_KEYDOWN:
+                if (event.key.keysym.sym == SDLK_s && event.key.repeat == 0) {
+                    SimulatorDisplaySaveScreenshot();
+                }
+                break;
             case SDL_MOUSEMOTION:
                 SetTouchXY(event.motion.x, event.motion.y);
                 break;

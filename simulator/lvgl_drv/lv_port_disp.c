@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <time.h>
 
 #include "SDL2/SDL.h"
 
@@ -28,6 +29,69 @@ void lv_port_disp_init(void)
     lv_display_set_flush_cb(display, DisplayFlush);
     lv_display_set_buffers(display, drawBuffer, NULL, sizeof(drawBuffer),
                            LV_DISPLAY_RENDER_MODE_PARTIAL);
+}
+
+void SimulatorDisplaySaveScreenshot(void)
+{
+    char timestamp[16];
+    char filePath[512];
+    time_t currentTime;
+    struct tm *localTime;
+    char *basePath;
+    SDL_Surface *surface;
+    size_t timestampLength;
+    int pathLength;
+    int result;
+
+    currentTime = time(NULL);
+    localTime = localtime(&currentTime);
+    if (localTime == NULL) {
+        fprintf(stderr, "screenshot time failed\n");
+        return;
+    }
+
+    timestampLength = strftime(timestamp, sizeof(timestamp), "%Y%m%d_%H%M%S", localTime);
+    if (timestampLength == 0) {
+        fprintf(stderr, "screenshot timestamp failed\n");
+        return;
+    }
+
+    basePath = SDL_GetBasePath();
+    if (basePath == NULL) {
+        fprintf(stderr, "screenshot path failed: %s\n", SDL_GetError());
+        return;
+    }
+
+    pathLength = snprintf(filePath, sizeof(filePath), "%sscreenshot_%s.bmp", basePath, timestamp);
+    SDL_free(basePath);
+    if (pathLength < 0 || (size_t)pathLength >= sizeof(filePath)) {
+        fprintf(stderr, "screenshot path is too long\n");
+        return;
+    }
+
+    surface = SDL_CreateRGBSurfaceWithFormat(0, SIMULATOR_DISPLAY_WIDTH, SIMULATOR_DISPLAY_HEIGHT, 24, SDL_PIXELFORMAT_RGB24);
+    if (surface == NULL) {
+        fprintf(stderr, "screenshot surface failed: %s\n", SDL_GetError());
+        return;
+    }
+
+    result = SDL_RenderCopy(g_renderer, g_texture, NULL, NULL);
+    if (result == 0) {
+        result = SDL_RenderReadPixels(g_renderer, NULL, surface->format->format, surface->pixels, surface->pitch);
+    }
+    if (result == 0) {
+        result = SDL_SaveBMP(surface, filePath);
+    }
+
+    SDL_FreeSurface(surface);
+    SDL_RenderPresent(g_renderer);
+
+    if (result != 0) {
+        fprintf(stderr, "screenshot save failed: %s\n", SDL_GetError());
+        return;
+    }
+
+    printf("screenshot saved: %s\n", filePath);
 }
 
 void disp_enable_update(void)
