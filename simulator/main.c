@@ -19,6 +19,7 @@
 #include "status_bar.h"
 #include "ui_font.h"
 #include "ui_image.h"
+#include "ui_msg_code.h"
 #ifdef PRISM_LV_DEMO
 #include "widgets/lv_demo_widgets.h"
 #endif
@@ -85,6 +86,7 @@ int main(int argc, char *argv[])
 #if !UI_WIDGET_DEMO
     lv_display_t *display;
     lv_theme_t *theme;
+    uint32_t batteryPercent = 70;
 #endif
     bool running = true;
     bool fontValid;
@@ -132,6 +134,7 @@ int main(int argc, char *argv[])
     (void)musicFontTest;
 #else
     CreateStatusBar();
+    HandleStatusBarMsg(UI_MSG_CODE_BATTERY_PERCENT, &batteryPercent, sizeof(batteryPercent));
     if (musicFontTest) {
         EnterNewPage(&g_musicPage);
     } else {
