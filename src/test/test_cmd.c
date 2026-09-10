@@ -13,6 +13,7 @@
 #include "user_memory.h"
 #include "user_utils.h"
 #include "mqtt.h"
+#include "rust_base64.h"
 
 #define CMD_MAX_ARGC             16U
 #define CMD_ARGUMENT_BUFFER_SIZE 256U
@@ -31,6 +32,7 @@ static bool CompareToTestItem(const char *inputString,
                               const TestCmdItem_t *item);
 static void HelpFunc(int argc, char *argv[]);
 static void TestFunc(int argc, char *argv[]);
+static void RustBase64Func(int argc, char *argv[]);
 static void AllTaskInfoFunc(int argc, char *argv[]);
 static void ClrCpuPercentFunc(int argc, char *argv[]);
 static void HeapInfoFunc(int argc, char *argv[]);
@@ -43,6 +45,7 @@ static void GetMqttAuthFunc(int argc, char *argv[]);
 static const TestCmdItem_t g_testCmdTable[] = {
     {"help",                HelpFunc                    },
     {"test",                TestFunc                    },
+    {"rust base64:",         RustBase64Func              },
     {"all task info",       AllTaskInfoFunc             },
     {"clr cpu per",         ClrCpuPercentFunc           },
     {"heap info",           HeapInfoFunc                },
@@ -198,6 +201,25 @@ static void TestFunc(int argc, char *argv[])
     (void)argc;
     (void)argv;
     printf("test!!\n");
+}
+
+static void RustBase64Func(int argc, char *argv[])
+{
+    uint8_t encoded[((CMD_ARGUMENT_BUFFER_SIZE + 2) / 3) * 4];
+    size_t inputLength;
+    intptr_t result;
+
+    if (argc != 1) {
+        printf("usage: rust base64: <string without spaces>\n");
+        return;
+    }
+    inputLength = strlen(argv[0]);
+    result = RustBase64Encode((const uint8_t *)argv[0], inputLength, encoded, sizeof(encoded));
+    if (result < 0) {
+        printf("rust base64 encode failed: %ld\n", (long)result);
+        return;
+    }
+    printf("%.*s\n", (int)result, (const char *)encoded);
 }
 
 static void AllTaskInfoFunc(int argc, char *argv[])

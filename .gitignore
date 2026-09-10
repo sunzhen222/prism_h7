@@ -1,5 +1,6 @@
 /personal
 /build
+/rust/target/
 /simulator_build
 /simulator_flash.bin
 /node_modules

@@ -296,6 +296,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     lvgl::lvgl
 )
 
+include(cmake/rust.cmake)
+
 target_link_options(${PROJECT_NAME} PRIVATE
     -Wl,--wrap=memcpy
     -Wl,--wrap=memmove

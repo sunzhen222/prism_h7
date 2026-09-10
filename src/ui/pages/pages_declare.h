@@ -2,6 +2,7 @@
 #define _PAGES_DECLARE_H
 
 extern Page_t g_homePage;
+extern Page_t g_base64Page;
 extern Page_t g_systemPage;
 extern Page_t g_lcdSettingsPage;
 extern Page_t g_volumeSettingsPage;

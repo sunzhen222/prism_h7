@@ -51,6 +51,8 @@ add_executable(${PROJECT_NAME}
     ${SIMULATOR_PROJECT_FILES}
 )
 
+include(cmake/rust.cmake)
+
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     SIMULATOR
     USER_UTILS_ENABLE_CJSON
