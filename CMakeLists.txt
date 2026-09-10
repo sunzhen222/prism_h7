@@ -299,6 +299,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 include(cmake/rust.cmake)
 
 target_link_options(${PROJECT_NAME} PRIVATE
+    # Firmware does not require executable stack, including prebuilt newlib objects.
+    -Wl,-z,noexecstack
     -Wl,--wrap=memcpy
     -Wl,--wrap=memmove
     -Wl,--wrap=memset
