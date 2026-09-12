@@ -97,19 +97,6 @@ void DcmiInit(void)
     ASSERT(g_dcmiFrameSemaphore != NULL);
 }
 
-void DcmiStartCapture(void *frameBuffer)
-{
-    ASSERT(frameBuffer != NULL);
-    ASSERT(((uintptr_t)frameBuffer & 3U) == 0U);
-
-    ASSERT(HAL_DCMI_Start_DMA(&hdcmi, DCMI_MODE_SNAPSHOT, (uint32_t)frameBuffer, DCMI_FRAME_WORDS) == HAL_OK);
-}
-
-void WaitDcmiCaptureDone(uint32_t timeoutMs)
-{
-    ASSERT(osSemaphoreAcquire(g_dcmiFrameSemaphore, timeoutMs) == osOK);
-}
-
 void DcmiDmaIrqHandler(void)
 {
     HAL_DMA_IRQHandler(&g_dcmiDma);
@@ -123,7 +110,6 @@ void DcmiIrqHandler(void)
 void HAL_DCMI_FrameEventCallback(DCMI_HandleTypeDef *dcmi)
 {
     if (dcmi->Instance == DCMI) {
-        HAL_DCMI_Stop(&hdcmi);
         osSemaphoreRelease(g_dcmiFrameSemaphore);
     }
 }
@@ -132,7 +118,6 @@ void HAL_DCMI_ErrorCallback(DCMI_HandleTypeDef *dcmi)
 {
     if (dcmi->Instance == DCMI) {
         g_dcmiCaptureError = true;
-        HAL_DCMI_Stop(&hdcmi);
         osSemaphoreRelease(g_dcmiFrameSemaphore);
     }
 }
@@ -159,9 +144,7 @@ bool DcmiCaptureFrame(void *frameBuffer, uint32_t timeoutMs)
         return false;
     }
     waitStatus = osSemaphoreAcquire(g_dcmiFrameSemaphore, timeoutMs);
-    stopStatus = HAL_OK;
-    if (waitStatus != osOK) {
-        stopStatus = HAL_DCMI_Stop(&hdcmi);
-    }
+    /* Stop and abort DMA in task context, where the HAL timeout can advance. */
+    stopStatus = HAL_DCMI_Stop(&hdcmi);
     return (waitStatus == osOK) && !g_dcmiCaptureError && (stopStatus == HAL_OK) && (hdcmi.ErrorCode == HAL_DCMI_ERROR_NONE);
 }

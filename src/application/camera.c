@@ -43,8 +43,7 @@ static void CameraFillRect(uint32_t x, uint32_t y, uint32_t width, uint32_t heig
 
 void CameraInit(void)
 {
-    Gc0308Init();
-    g_cameraLcdSemaphore = osSemaphoreNew(1U, 0U, NULL);
+    g_cameraLcdSemaphore = osSemaphoreNew(1, 0, NULL);
     ASSERT(g_cameraLcdSemaphore != NULL);
     RegisterButtonEvent(BUTTON_EVENT_RELEASE, CameraButtonReleaseHandler);
 }
@@ -52,17 +51,32 @@ void CameraInit(void)
 void StartCamera(CameraMode_t mode)
 {
     bool lcdOwned;
+    bool ready;
+    int32_t lockState;
 
-    if (g_cameraChecking) {
+    lockState = osKernelLock();
+    if (g_cameraChecking || g_cameraWorking) {
+        osKernelRestoreLock(lockState);
         return;
     }
+    g_cameraChecking = true;
+    osKernelRestoreLock(lockState);
     lcdOwned = LcdIsExternalOwned();
     if (lcdOwned) {
+        g_cameraChecking = false;
         printf("camera unavailable while uart display is active\n");
+        return;
+    }
+    ready = Gc0308Init();
+    if (!ready) {
+        g_cameraChecking = false;
+        printf("camera initialization failed\n");
+        PubValueMsg(UI_MSG_HOME, 0);
         return;
     }
     g_cameraMode = mode;
     g_cameraWorking = true;
+    g_cameraChecking = false;
     g_cameraFrameIndex = 0;
     LcdSetDmaByteSwap(true);
     PubValueMsg(UI_MSG_CAMERA_PROCESS, 0);
@@ -85,17 +99,18 @@ void StopCamera(void)
 void CameraProcess(void)
 {
     bool backButtonPressed;
-    bool cameraExist;
+    bool captured;
 
     if (!g_cameraWorking) {
         return;
     }
-    cameraExist = Gc0308Exist();
-    if (!cameraExist) {
+    captured = DcmiCaptureFrame(g_cameraFrameBuffer, CAMERA_CAPTURE_TIMEOUT_MS);
+    if (!captured) {
+        printf("camera capture failed\n");
+        StopCamera();
+        PubValueMsg(UI_MSG_HOME, 0);
         return;
     }
-    DcmiStartCapture(g_cameraFrameBuffer);
-    WaitDcmiCaptureDone(CAMERA_CAPTURE_TIMEOUT_MS);
 
     if (g_cameraMode == CAMERA_MODE_SCANNER) {
         QrScannerSubmitFrame(g_cameraFrameBuffer, DCMI_FRAME_WIDTH, DCMI_FRAME_HEIGHT);
@@ -353,7 +368,6 @@ static void CameraFillRect(uint32_t x, uint32_t y, uint32_t width, uint32_t heig
 int32_t CameraCheckConnection(void)
 {
     uint16_t *frame;
-    uint8_t chipId = 0;
     bool ready;
     bool captured;
     int32_t result = -1;
@@ -364,11 +378,7 @@ int32_t CameraCheckConnection(void)
     }
     g_cameraChecking = true;
     osKernelRestoreLock(lockState);
-    ready = Gc0308Exist();
-    if (ready) {
-        ready = Gc0308ReadRegister(0, &chipId);
-        ready = ready && (chipId == GC0308_CHIP_ID);
-    }
+    ready = Gc0308Init();
     if (!ready) {
         g_cameraChecking = false;
         return -1;
