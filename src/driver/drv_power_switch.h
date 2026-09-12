@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 void PowerSwitchInit(void);
+bool PowerSwitchWifiIsOn(void);
 void PowerSwitchSetWifi(bool on);
 
 #endif

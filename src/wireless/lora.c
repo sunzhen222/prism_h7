@@ -140,7 +140,7 @@ void LoraInit(void)
     RegisterTestCmd("lora:", LoraTestFunc);
 }
 
-uint8_t LoraSettings(void)
+static uint8_t LoraSettingsLocked(void)
 {
     uint8_t ret;
     uint32_t reg;
@@ -188,7 +188,7 @@ void LoraSendData(const void *data, uint16_t length)
     PubBufferMsg(WIRELESS_MSG_LORA_SEND, data, length);
 }
 
-void DoLoraSendData(const void *data, uint16_t length)
+static void DoLoraSendDataLocked(const void *data, uint16_t length)
 {
     uint8_t ret;
     do {
@@ -347,7 +347,7 @@ uint8_t llcc68_lora_check_packet_error(llcc68_bool_t *enable)
 
     return 0;
 }
-void LoraIrqHandler(void)
+static void LoraIrqHandlerLocked(void)
 {
     llcc68_irq_handler(&g_llcc64Handle);
 }
@@ -468,4 +468,74 @@ static void LoraTestFunc(int argc, char *argv[])
     } else {
         printf("lora test err\n");
     }
+}
+
+uint8_t LoraSettings(void)
+{
+    bool locked = LoraControlLock(500);
+    if (!locked) {
+        return 1;
+    }
+    uint8_t result = LoraSettingsLocked();
+    LoraControlUnlock();
+    return result;
+}
+
+void DoLoraSendData(const void *data, uint16_t length)
+{
+    bool locked = LoraControlLock(500);
+    if (!locked) {
+        return;
+    }
+    DoLoraSendDataLocked(data, length);
+    LoraControlUnlock();
+}
+
+void LoraIrqHandler(void)
+{
+    bool locked = LoraControlLock(500);
+    if (!locked) {
+        return;
+    }
+    LoraIrqHandlerLocked();
+    LoraControlUnlock();
+}
+
+static uint32_t g_loraCheckStart;
+
+static uint8_t LoraCheckBusy(uint8_t *value)
+{
+    uint32_t elapsed = HAL_GetTick() - g_loraCheckStart;
+    if (elapsed >= 100) {
+        return 1;
+    }
+    return llcc68_interface_busy_gpio_read(value);
+}
+
+int32_t LoraCheckConnection(void)
+{
+    llcc68_handle_t handle;
+    uint16_t syncWord = 0;
+    uint8_t status;
+    uint8_t restoreStatus;
+    bool locked = LoraControlLock(0);
+    if (!locked) {
+        return 2;
+    }
+    if (g_loraTxBusy || (g_loraWirelessStatus != LORA_WIRELESS_STATUS_INIT_OK)) {
+        LoraControlUnlock();
+        return 2;
+    }
+    handle = g_llcc64Handle;
+    handle.busy_gpio_read = LoraCheckBusy;
+    g_loraCheckStart = HAL_GetTick();
+    status = llcc68_set_standby(&handle, LLCC68_CLOCK_SOURCE_XTAL_32MHZ);
+    if (status == 0) {
+        status = llcc68_get_lora_sync_word(&handle, &syncWord);
+    }
+    /* The application always returns to continuous reception; its only sync-word configuration is this constant. */
+    g_loraCheckStart = HAL_GetTick();
+    restoreStatus = llcc68_set_rx(&handle, 0xffffff);
+    LoraControlUnlock();
+    return (status == 0) && (restoreStatus == 0) && (syncWord == LLCC68_LORA_DEFAULT_SYNC_WORD) ? 0 : -1;
 }

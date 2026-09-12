@@ -24,6 +24,7 @@ typedef enum {
     HOME_APP_SOUND_METER,
     HOME_APP_EXT_DISPLAY,
     HOME_APP_BASE64,
+    HOME_APP_SELF_TEST,
     HOME_APP_COUNT,
 } HomeApp_t;
 
@@ -60,6 +61,7 @@ static const char *g_homeAppLabels[HOME_APP_COUNT] = {
     "Sound Meter",
     "Ext Display",
     "Base64",
+    "Self Test",
 };
 
 static const lv_image_dsc_t *g_homeAppImages[DEVICE_THEME_COUNT][HOME_APP_COUNT] = {
@@ -75,6 +77,7 @@ static const lv_image_dsc_t *g_homeAppImages[DEVICE_THEME_COUNT][HOME_APP_COUNT]
         &img_home_aurora_sound_meter,
         &img_home_aurora_ext_display,
         &img_home_aurora_base64,
+        &img_home_aurora_system,
     },
     {
         &img_home_pearl_lora_chat,
@@ -88,6 +91,7 @@ static const lv_image_dsc_t *g_homeAppImages[DEVICE_THEME_COUNT][HOME_APP_COUNT]
         &img_home_pearl_sound_meter,
         &img_home_pearl_ext_display,
         &img_home_pearl_base64,
+        &img_home_pearl_system,
     },
 };
 
@@ -325,6 +329,9 @@ static void RunHomeApp(HomeApp_t app)
     case HOME_APP_EXT_DISPLAY:
         printf("ext display button pressed\n");
         EnterNewPage(&g_extDisplayPage);
+        break;
+    case HOME_APP_SELF_TEST:
+        EnterNewPage(&g_selfTestPage);
         break;
     case HOME_APP_BASE64:
         EnterNewPage(&g_base64Page);

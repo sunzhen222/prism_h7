@@ -39,6 +39,9 @@
 #include "drv_gpio.h"
 #include "user_utils.h"
 #include "user_delay.h"
+#include "cmsis_os2.h"
+
+static osMutexId_t g_loraControlMutex;
 
 #define LLCC68_RESET_GPIO                   GPIOG
 #define LLCC68_RESET_PIN                    GPIO_PIN_13
@@ -58,6 +61,10 @@
  */
 uint8_t llcc68_interface_spi_init(void)
 {
+    const osMutexAttr_t attributes = {.attr_bits = osMutexRecursive};
+    if (g_loraControlMutex == NULL) {
+        g_loraControlMutex = osMutexNew(&attributes);
+    }
     SetGpioOutput(LLCC68_CS_GPIO, LLCC68_CS_PIN, GPIO_PIN_SET);
     return 0;
 }
@@ -85,28 +92,23 @@ uint8_t llcc68_interface_spi_deinit(void)
  *             - 1 write read failed
  * @note       none
  */
-uint8_t llcc68_interface_spi_write_read(uint8_t *in_buf, uint32_t in_len,
-                                        uint8_t *out_buf, uint32_t out_len)
+uint8_t llcc68_interface_spi_write_read(uint8_t *inBuffer, uint32_t inLength, uint8_t *outBuffer, uint32_t outLength)
 {
-    __disable_irq();
-    HAL_GPIO_WritePin(LLCC68_CS_GPIO, LLCC68_CS_PIN, GPIO_PIN_RESET);
-    if (in_buf != NULL && in_len > 0) {
-        if (HAL_SPI_Transmit(&hspi3, in_buf, in_len, 100) != HAL_OK) {
-            HAL_GPIO_WritePin(LLCC68_CS_GPIO, LLCC68_CS_PIN, GPIO_PIN_SET);
-            __enable_irq();
-            return 1;
-        }
+    HAL_StatusTypeDef status = HAL_OK;
+    bool locked = LoraControlLock(500);
+    if (!locked) {
+        return 1;
     }
-    if (out_buf != NULL && out_len > 0) {
-        if (HAL_SPI_Receive(&hspi3, out_buf, out_len, 100) != HAL_OK) {
-            HAL_GPIO_WritePin(LLCC68_CS_GPIO, LLCC68_CS_PIN, GPIO_PIN_SET);
-            __enable_irq();
-            return 1;
-        }
+    HAL_GPIO_WritePin(LLCC68_CS_GPIO, LLCC68_CS_PIN, GPIO_PIN_RESET);
+    if ((inBuffer != NULL) && (inLength > 0)) {
+        status = HAL_SPI_Transmit(&hspi3, inBuffer, inLength, 50);
+    }
+    if ((status == HAL_OK) && (outBuffer != NULL) && (outLength > 0)) {
+        status = HAL_SPI_Receive(&hspi3, outBuffer, outLength, 50);
     }
     HAL_GPIO_WritePin(LLCC68_CS_GPIO, LLCC68_CS_PIN, GPIO_PIN_SET);
-    __enable_irq();
-    return 0;
+    LoraControlUnlock();
+    return status == HAL_OK ? 0 : 1;
 }
 
 /**
@@ -280,4 +282,19 @@ void llcc68_interface_receive_callback(uint16_t type, uint8_t *buf, uint16_t len
         break;
     }
     }
+}
+
+bool LoraControlLock(uint32_t timeoutMs)
+{
+    osStatus_t status;
+    if (g_loraControlMutex == NULL) {
+        return false;
+    }
+    status = osMutexAcquire(g_loraControlMutex, timeoutMs);
+    return status == osOK;
+}
+
+void LoraControlUnlock(void)
+{
+    osMutexRelease(g_loraControlMutex);
 }

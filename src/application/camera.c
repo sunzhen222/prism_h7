@@ -24,6 +24,7 @@
 #define CAMERA_SCANNER_GUIDE_COLOR       0x07e0
 
 static volatile bool g_cameraWorking = false;
+static volatile bool g_cameraChecking;
 static CameraMode_t g_cameraMode = CAMERA_MODE_PHOTO;
 static uint16_t *g_cameraFrameBuffer = NULL;
 static uint32_t g_cameraFrameIndex = 0;
@@ -52,6 +53,9 @@ void StartCamera(CameraMode_t mode)
 {
     bool lcdOwned;
 
+    if (g_cameraChecking) {
+        return;
+    }
     lcdOwned = LcdIsExternalOwned();
     if (lcdOwned) {
         printf("camera unavailable while uart display is active\n");
@@ -344,4 +348,52 @@ static void CameraFillRect(uint32_t x, uint32_t y, uint32_t width, uint32_t heig
             destination[column] = frameColor;
         }
     }
+}
+
+int32_t CameraCheckConnection(void)
+{
+    uint16_t *frame;
+    uint8_t chipId = 0;
+    bool ready;
+    bool captured;
+    int32_t result = -1;
+    int32_t lockState = osKernelLock();
+    if (g_cameraWorking || g_cameraChecking) {
+        osKernelRestoreLock(lockState);
+        return 2;
+    }
+    g_cameraChecking = true;
+    osKernelRestoreLock(lockState);
+    ready = Gc0308Exist();
+    if (ready) {
+        ready = Gc0308ReadRegister(0, &chipId);
+        ready = ready && (chipId == GC0308_CHIP_ID);
+    }
+    if (!ready) {
+        g_cameraChecking = false;
+        return -1;
+    }
+    frame = ExtMalloc(CAMERA_FRAME_BYTES);
+    if (frame == NULL) {
+        g_cameraChecking = false;
+        return 3;
+    }
+    captured = DcmiCaptureFrame(frame, 1000);
+    if (!captured) {
+        captured = DcmiCaptureFrame(frame, 1000);
+    }
+    if (captured) {
+        for (uint32_t index = 1; index < CAMERA_FRAME_PIXELS; index++) {
+            if (frame[index] != frame[0]) {
+                result = 0;
+                break;
+            }
+        }
+        if (result != 0) {
+            result = -2;
+        }
+    }
+    ExtFree(frame);
+    g_cameraChecking = false;
+    return result;
 }

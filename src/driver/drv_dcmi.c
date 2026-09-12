@@ -19,6 +19,7 @@ DCMI_HandleTypeDef hdcmi;
 
 static DMA_HandleTypeDef g_dcmiDma;
 static osSemaphoreId_t g_dcmiFrameSemaphore;
+static volatile bool g_dcmiCaptureError;
 
 
 void DcmiInit(void)
@@ -130,7 +131,37 @@ void HAL_DCMI_FrameEventCallback(DCMI_HandleTypeDef *dcmi)
 void HAL_DCMI_ErrorCallback(DCMI_HandleTypeDef *dcmi)
 {
     if (dcmi->Instance == DCMI) {
+        g_dcmiCaptureError = true;
         HAL_DCMI_Stop(&hdcmi);
         osSemaphoreRelease(g_dcmiFrameSemaphore);
     }
+}
+
+bool DcmiCaptureFrame(void *frameBuffer, uint32_t timeoutMs)
+{
+    osStatus_t waitStatus;
+    HAL_StatusTypeDef status;
+    HAL_StatusTypeDef stopStatus;
+    if ((frameBuffer == NULL) || (((uintptr_t)frameBuffer & 3) != 0)) {
+        return false;
+    }
+    do {
+        waitStatus = osSemaphoreAcquire(g_dcmiFrameSemaphore, 0);
+    } while (waitStatus == osOK);
+    /* HAL start does not reset ErrorCode, so previous capture errors must
+     * not invalidate a newly completed frame. */
+    g_dcmiCaptureError = false;
+    hdcmi.ErrorCode = HAL_DCMI_ERROR_NONE;
+    __HAL_DCMI_CLEAR_FLAG(&hdcmi, DCMI_FLAG_FRAMERI | DCMI_FLAG_OVRRI | DCMI_FLAG_ERRRI);
+    status = HAL_DCMI_Start_DMA(&hdcmi, DCMI_MODE_SNAPSHOT, (uint32_t)frameBuffer, DCMI_FRAME_WORDS);
+    if (status != HAL_OK) {
+        HAL_DCMI_Stop(&hdcmi);
+        return false;
+    }
+    waitStatus = osSemaphoreAcquire(g_dcmiFrameSemaphore, timeoutMs);
+    stopStatus = HAL_OK;
+    if (waitStatus != osOK) {
+        stopStatus = HAL_DCMI_Stop(&hdcmi);
+    }
+    return (waitStatus == osOK) && !g_dcmiCaptureError && (stopStatus == HAL_OK) && (hdcmi.ErrorCode == HAL_DCMI_ERROR_NONE);
 }

@@ -42,6 +42,7 @@
 
 
 void LoraInit(void);
+int32_t LoraCheckConnection(void);
 uint8_t LoraSettings(void);
 const char *LoraGetWirelessStatus(void);
 void LoraSendData(const void *data, uint16_t length);

@@ -247,3 +247,31 @@ static void SdPrintCardInfo(void)
            (unsigned long)g_sdCardInfo.LogBlockNbr,
            (unsigned long)g_sdCardInfo.LogBlockSize, capacityMb);
 }
+
+int32_t SdCheckConnection(void)
+{
+    uint32_t sector[128];
+    osStatus_t lockStatus;
+    HAL_StatusTypeDef status;
+    bool ready;
+    bool inserted = SdIsInserted();
+    int32_t result = -1;
+    if (!inserted) {
+        return 1;
+    }
+    lockStatus = osMutexAcquire(g_sdMutex, 0);
+    if (lockStatus != osOK) {
+        return 2;
+    }
+    /* Card initialization belongs to the background card manager. Do not
+     * repeat HAL initialization here: its internal waits exceed our budget. */
+    ready = g_sdReady;
+    if (ready && (g_sdCardInfo.LogBlockNbr > 0) && (g_sdCardInfo.LogBlockSize == 512) && ((g_sdHandle.Instance->CLKCR & SDMMC_CLKCR_WIDBUS) == SDMMC_BUS_WIDE_4B)) {
+        status = HAL_SD_ReadBlocks(&g_sdHandle, (uint8_t *)sector, 0, 1, 1000);
+        if (status == HAL_OK) {
+            result = 0;
+        }
+    }
+    osMutexRelease(g_sdMutex);
+    return result;
+}

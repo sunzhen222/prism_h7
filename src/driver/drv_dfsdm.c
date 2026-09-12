@@ -130,9 +130,20 @@ bool DfsdmCapture(int16_t *samples, uint32_t sampleCount, uint32_t timeoutMs)
         return false;
     }
 
-    mutexStatus = osMutexAcquire(g_dfsdmMutex, osWaitForever);
+    mutexStatus = osMutexAcquire(g_dfsdmMutex, 0);
     if (mutexStatus != osOK) {
         g_dfsdmLastError = DFSDM_ERROR_BUSY;
+        return false;
+    }
+
+    /* A single capture must stop writing after one complete buffer. */
+    g_dfsdmDma.Init.Mode = DMA_NORMAL;
+    halStatus = HAL_DMA_Init(&g_dfsdmDma);
+    if (halStatus != HAL_OK) {
+        g_dfsdmLastError = DFSDM_ERROR_START;
+        g_dfsdmDma.Init.Mode = DMA_CIRCULAR;
+        HAL_DMA_Init(&g_dfsdmDma);
+        osMutexRelease(g_dfsdmMutex);
         return false;
     }
 
@@ -144,12 +155,19 @@ bool DfsdmCapture(int16_t *samples, uint32_t sampleCount, uint32_t timeoutMs)
     halStatus = HAL_DFSDM_FilterRegularMsbStart_DMA(&g_dfsdmFilter0, samples, sampleCount);
     if (halStatus != HAL_OK) {
         g_dfsdmLastError = DFSDM_ERROR_START;
+        g_dfsdmDma.Init.Mode = DMA_CIRCULAR;
+        HAL_DMA_Init(&g_dfsdmDma);
         osMutexRelease(g_dfsdmMutex);
         return false;
     }
 
     semaphoreStatus = osSemaphoreAcquire(g_dfsdmSemaphore, timeoutMs);
-    halStatus = HAL_DFSDM_FilterRegularStop_DMA(&g_dfsdmFilter0);
+    if (g_dfsdmDma.State == HAL_DMA_STATE_BUSY) {
+        halStatus = HAL_DFSDM_FilterRegularStop_DMA(&g_dfsdmFilter0);
+    } else {
+        /* Normal DMA is already complete; aborting it would report an error. */
+        halStatus = HAL_DFSDM_FilterRegularStop(&g_dfsdmFilter0);
+    }
     DfsdmInvalidateDmaBuffer(samples, sampleCount);
 
     if (g_dfsdmError) {
@@ -160,6 +178,11 @@ bool DfsdmCapture(int16_t *samples, uint32_t sampleCount, uint32_t timeoutMs)
         g_dfsdmLastError = DFSDM_ERROR_STOP;
     }
 
+    g_dfsdmDma.Init.Mode = DMA_CIRCULAR;
+    halStatus = HAL_DMA_Init(&g_dfsdmDma);
+    if (halStatus != HAL_OK) {
+        g_dfsdmLastError = DFSDM_ERROR_STOP;
+    }
     osMutexRelease(g_dfsdmMutex);
     return g_dfsdmLastError == 0;
 }

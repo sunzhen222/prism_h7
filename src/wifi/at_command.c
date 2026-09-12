@@ -6,6 +6,7 @@
 #include "ring_buffer.h"
 #include "drv_uart.h"
 #include "user_msg.h"
+#include "drv_power_switch.h"
 
 #define AT_COMMAND_RING_SIZE     (AT_COMMAND_MAX_LENGTH * 4)
 
@@ -209,3 +210,90 @@ bool SendAtCommandWait(const char *command,
     return false;
 }
 
+
+int32_t AtCommandCheckConnection(void)
+{
+    char line[64];
+    uint32_t length = 0;
+    uint32_t startTick;
+    uint32_t elapsed;
+    uint32_t used;
+    uint32_t quietTick;
+    uint32_t now;
+    uint8_t byte;
+    bool overflow = false;
+    bool wasOn;
+    bool hasData;
+    int32_t result = -1;
+    int32_t okMatch;
+    int32_t errorMatch;
+    int32_t failMatch;
+    osStatus_t lockStatus = osMutexAcquire(g_atCommandMutex, 0);
+    HAL_StatusTypeDef transmitStatus;
+    if (lockStatus != osOK) {
+        return 2;
+    }
+    wasOn = PowerSwitchWifiIsOn();
+    if (!wasOn) {
+        PowerSwitchSetWifi(true);
+        osDelay(2000);
+    }
+    /* Drain old replies, requiring a quiet interval before this command. */
+    startTick = HAL_GetTick();
+    quietTick = startTick;
+    do {
+        hasData = HasReceivedAtCommandData();
+        now = HAL_GetTick();
+        if (hasData) {
+            ClearReceivedAtCommand();
+            quietTick = now;
+        }
+        if ((now - quietTick) >= 100) {
+            break;
+        }
+        osDelay(1);
+        elapsed = now - startTick;
+    } while (elapsed < 200);
+    if ((now - quietTick) < 100) {
+        result = 2;
+    } else {
+        ClearReceivedAtCommand();
+        transmitStatus = HAL_UART_Transmit(&huart4, (uint8_t *)"AT\r\n", 4, 100);
+        startTick = HAL_GetTick();
+        elapsed = 0;
+        while ((transmitStatus == HAL_OK) && (elapsed < 600)) {
+            __disable_irq();
+            used = RingBufferGetUsedSize(&g_atCommandRingBuffer);
+            if (used > 0) {
+                RingBufferRead(&g_atCommandRingBuffer, &byte, 1);
+            }
+            __enable_irq();
+            if (used > 0) {
+                if (byte == '\n') {
+                    line[length] = '\0';
+                    TrimLineEnd(line);
+                    okMatch = strcmp(line, "OK");
+                    errorMatch = strcmp(line, "ERROR");
+                    failMatch = strcmp(line, "FAIL");
+                    /* An error reply still proves bidirectional control communication. */
+                    if (!overflow && ((okMatch == 0) || (errorMatch == 0) || (failMatch == 0))) {
+                        result = 0;
+                        break;
+                    }
+                    length = 0;
+                    overflow = false;
+                } else if (length < sizeof(line) - 1) {
+                    line[length++] = (char)byte;
+                } else {
+                    overflow = true;
+                }
+            } else {
+                osDelay(1);
+            }
+            elapsed = HAL_GetTick() - startTick;
+        }
+    }
+    PowerSwitchSetWifi(wasOn);
+    osMutexRelease(g_atCommandMutex);
+    return result;
+}

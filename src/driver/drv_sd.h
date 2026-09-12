@@ -7,6 +7,7 @@
 #define SD_BLOCK_SIZE 512U
 
 void SdInit(void);
+int32_t SdCheckConnection(void);
 bool SdIsInserted(void);
 bool SdIsReady(void);
 bool SdCardInitialize(void);

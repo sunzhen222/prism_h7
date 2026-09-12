@@ -39,9 +39,13 @@
 
 #include "driver_llcc68.h"
 
+#include <stdbool.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+bool LoraControlLock(uint32_t timeoutMs);
+void LoraControlUnlock(void);
 
 /**
  * @defgroup llcc68_interface_driver llcc68 interface driver function

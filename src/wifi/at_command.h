@@ -8,6 +8,7 @@
 #define AT_COMMAND_MAX_LENGTH       256
 
 void AtCommandInit(void);
+int32_t AtCommandCheckConnection(void);
 void AtCommandByteReceived(uint8_t byte);
 void AtCommandMessageHandled(void);
 void AtCommandLock(void);

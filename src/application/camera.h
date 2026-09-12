@@ -12,6 +12,7 @@ typedef enum {
 } CameraMode_t;
 
 void CameraInit(void);
+int32_t CameraCheckConnection(void);
 void StartCamera(CameraMode_t mode);
 void StopCamera(void);
 void CameraProcess(void);
