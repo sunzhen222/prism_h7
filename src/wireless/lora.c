@@ -201,6 +201,18 @@ static void DoLoraSendDataLocked(const void *data, uint16_t length)
         ret = llcc68_lora_send(data, length);
         CHECK_ERRCODE_BREAK("llcc68_lora_send", ret);
     } while (0);
+    if (ret != 0) {
+        g_loraTxBusy = false;
+        LORA_TX_LED_OFF();
+        ret = llcc68_set_standby(&g_llcc64Handle, LLCC68_CLOCK_SOURCE_XTAL_32MHZ);
+        if (ret == 0) {
+            ret = llcc68_lora_set_continuous_receive_mode();
+        }
+        if (ret != 0) {
+            g_loraWirelessStatus = LORA_WIRELESS_STATUS_INIT_FAILED;
+            printf("lora restore receive err,0x%x\n", ret);
+        }
+    }
     //PrintArray("send lora", data, length);
 }
 

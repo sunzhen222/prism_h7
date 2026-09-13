@@ -1117,6 +1117,11 @@ uint8_t llcc68_lora_transmit(llcc68_handle_t *handle, llcc68_clock_source_t stan
     ms = us / 1000 + 10000;                                                                                /* set timeout */
     while ((ms != 0) && (handle->tx_done == 0) && (handle->timeout == 0)) {                                /* check timeout */
         handle->delay_ms(1);                                                                               /* delay 1 ms */
+        /* The synchronous sender owns the radio lock, so it must service completion itself. */
+        res = llcc68_irq_handler(handle);
+        if (res != 0) {
+            return res;
+        }
         ms--;                                                                                              /* ms-- */
     }
     if ((ms != 0) && (handle->tx_done == 1)) {                                                             /* check the result */
