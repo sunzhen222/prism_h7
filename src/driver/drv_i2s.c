@@ -25,7 +25,7 @@ void I2sInit(void)
     hi2s2.Init.FirstBit = I2S_FIRSTBIT_MSB;
     hi2s2.Init.WSInversion = I2S_WS_INVERSION_DISABLE;
     hi2s2.Init.Data24BitAlignment = I2S_DATA_24BIT_ALIGNMENT_RIGHT;
-    hi2s2.Init.MasterKeepIOState = I2S_MASTER_KEEP_IO_STATE_DISABLE;
+    hi2s2.Init.MasterKeepIOState = I2S_MASTER_KEEP_IO_STATE_ENABLE;
 
     __HAL_RCC_SPI2_CLK_ENABLE();
     __HAL_RCC_DMA1_CLK_ENABLE();
