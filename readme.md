@@ -13,7 +13,7 @@
 | 无线 | ESP-12F Wi-Fi 模块、Ra-01SC LoRa 模块 |
 | 其他接口 | USB Type-C、MicroSD、串口、SWD |
 
-硬件网表和芯片资料位于 `hardware/`，驱动位于 `src/driver/`，界面代码位于 `src/ui/`。
+硬件网表和芯片资料位于 `hardware/`，驱动位于 `src/driver/`，界面代码位于 `src/ui/`。开发驱动前可查询 [MCU 管脚与板级连接](hardware/mcu_pin.md)（依据 V1.1 网表整理）。
 
 ## 编译教程
 
