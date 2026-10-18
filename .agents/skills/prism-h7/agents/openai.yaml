@@ -1,0 +1,4 @@
+interface:
+  display_name: "prism-h7"
+  short_description: "Build and debug STM32H7 firmware for prism_h7"
+  default_prompt: "Use $prism-h7 to build, debug, or extend the prism_h7 firmware."

@@ -1,9 +1,9 @@
 ---
-name: prism_h7
+name: prism-h7
 description: prism_h7 工程嵌入式开发专用技能。用于在本仓库中执行 STM32H723 固件编译、完整 OTA 与片外 NOR 字体/图片/声音资源打包、J-Link 烧录、代码格式化、HAL 外设驱动开发、FreeRTOS/CMSIS-RTOS V2 任务开发、USB CDC 与串口测试命令开发，以及结合网表和芯片手册核对硬件信息。
 ---
 
-# prism_h7 项目技能
+# prism-h7 项目技能
 
 ## 通用开发与交付规定
 
@@ -220,7 +220,8 @@ build/           CMake/Ninja 构建产物
 
 ## 硬件信息来源
 
-- 优先使用 `hardware/prism_h7_Netlist_V1.0.tel` 核对板级网络、引脚和器件连接。
+- 底层开发需要查询 MCU 管脚定义时，先查阅工程根目录下的 `hardware/mcu_pin.md`，确认端口名、物理脚号、外设复用和板级连接。
+- 需要进一步核对板级网络、引脚和器件连接时，使用 `hardware/mcu_pin.md` 标注的对应版本网表。
 - 使用 `hardware/stm32h723vg.pdf` 查询 STM32H723 系列的电气、封装、复用功能和时序信息。
 - 涉及硬件行为时，交叉核对网表与实际驱动代码；发现二者不一致时明确指出，不凭文件名或历史结论猜测。
 
